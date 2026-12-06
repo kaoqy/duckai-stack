@@ -1,0 +1,47 @@
+# Docker 构建上下文排除项（保持镜像小、且不把运行时状态/密钥打进镜像）
+# 语法参考：https://docs.docker.com/reference/dockerfile/#dockerignore-file
+
+# 依赖：镜像里由 npm install 重新装（避免把宿主机平台的原生模块带进 linux 镜像）
+node_modules
+**/node_modules
+
+# 前端构建产物：镜像里由 admin 构建阶段生成
+admin/dist
+
+# 版本库与编辑器
+.git
+.gitignore
+.github
+.vscode
+.idea
+*.swp
+
+# 运行时状态：绝对不能进镜像（SQLite、api_key、croxy 探测缓存、图片）
+data
+duck-main/output
+duck-main/captcha-failures
+captcha-failures
+logs
+*.log
+
+# 配置与密钥：用 compose 的 env_file 注入，不打进镜像层
+.env
+.env.*
+!.env.example
+
+# Python 虚拟环境与缓存（captcha 依赖在镜像里用 venv 装）
+.venv
+venv
+__pycache__
+*.pyc
+*.pyo
+
+# 测试与文档：镜像运行不需要（保留 README/LICENSE 便于识别镜像）
+test
+docs
+ai_deploy.md
+package-lock.json
+
+# 其它
+*.tmp
+.DS_Store

@@ -1,0 +1,5 @@
+# pnpm 用户用这个文件代替 package.json 的 "workspaces" 字段（npm 仍用 package.json）。
+# 本仓库同时支持 npm（Docker 镜像内使用）与 pnpm（开发机/本机验证使用）。
+packages:
+  - croxy
+  - duck-main

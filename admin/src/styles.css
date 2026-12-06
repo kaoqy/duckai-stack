@@ -1,0 +1,176 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    color-scheme: dark;
+    --accent: 34 211 165;
+    --sidebar-w: 248px;
+    --rail-w: 72px;
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  body {
+    @apply bg-bg font-sans text-fg antialiased;
+    text-rendering: optimizeLegibility;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  ::selection {
+    background: rgba(34, 211, 165, 0.28);
+    color: #ffffff;
+  }
+
+  :where(a, button, input, select, textarea, [tabindex]):focus-visible {
+    outline: 2px solid rgba(34, 211, 165, 0.75);
+    outline-offset: 2px;
+  }
+
+  /* 数字统一使用 tabular-nums，避免跳动 */
+  :where([data-nums]) {
+    font-variant-numeric: tabular-nums;
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(255, 255, 255, 0.16) transparent;
+  }
+
+  *::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+
+  *::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, 0.14);
+    border: 3px solid transparent;
+    background-clip: content-box;
+    border-radius: 999px;
+  }
+
+  *::-webkit-scrollbar-thumb:hover {
+    background: rgba(255, 255, 255, 0.24);
+    background-clip: content-box;
+  }
+
+  *::-webkit-scrollbar-track {
+    background: transparent;
+  }
+}
+
+@layer components {
+  .card {
+    @apply rounded-2xl border border-line bg-surface shadow-card;
+  }
+
+  .card-hover {
+    @apply transition-colors duration-150 hover:border-line-strong hover:bg-surface-3/40;
+  }
+
+  .nums {
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: 'tnum' 1;
+  }
+
+  .mono {
+    @apply font-mono;
+    font-variant-ligatures: none;
+  }
+
+  .hairline {
+    @apply border-t border-line;
+  }
+
+  .kbd {
+    @apply inline-flex h-5 min-w-5 items-center justify-center rounded border border-line bg-white/[0.04] px-1.5 font-mono text-[11px] leading-none text-muted;
+  }
+
+/* cmdk 命令面板 */
+[cmdk-item] {
+  @apply flex cursor-pointer select-none items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13px] text-muted outline-none transition-colors duration-100;
+}
+
+[cmdk-item][data-selected='true'] {
+  @apply bg-white/[0.07] text-fg;
+}
+
+[cmdk-group-heading] {
+  @apply px-2.5 pb-1 pt-2 text-[10.5px] font-medium uppercase tracking-[0.08em] text-faint;
+}
+
+[cmdk-group] + [cmdk-group] {
+  @apply mt-1 border-t border-line/70 pt-1;
+}
+}
+
+@layer utilities {
+  /* 登录/初始化：细网格 + 中心光晕 */
+  .bg-grid-lines {
+    background-image:
+      linear-gradient(to right, rgba(255, 255, 255, 0.07) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(255, 255, 255, 0.07) 1px, transparent 1px);
+    background-size: 44px 44px;
+    background-position: center top;
+    -webkit-mask-image: radial-gradient(70% 62% at 50% 40%, #000 20%, transparent 100%);
+    mask-image: radial-gradient(70% 62% at 50% 40%, #000 20%, transparent 100%);
+  }
+
+  .bg-halo {
+    background:
+      radial-gradient(42% 38% at 50% 30%, rgba(34, 211, 165, 0.22), transparent 72%),
+      radial-gradient(60% 50% at 50% 0%, rgba(125, 211, 252, 0.05), transparent 70%);
+  }
+
+  .skeleton {
+    @apply relative overflow-hidden rounded-md bg-white/[0.045];
+  }
+
+  .skeleton::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    transform: translateX(-100%);
+    background: linear-gradient(
+      90deg,
+      transparent,
+      rgba(255, 255, 255, 0.055),
+      transparent
+    );
+    animation: shimmer 1.6s infinite;
+  }
+
+  .fade-mask-b {
+    -webkit-mask-image: linear-gradient(to bottom, #000 72%, transparent 100%);
+    mask-image: linear-gradient(to bottom, #000 72%, transparent 100%);
+  }
+
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+
+  .toast-enter {
+    animation: slide-in-bottom 180ms ease-out;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>viewport preview</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        background: #05080b;
+        font-family: -apple-system, sans-serif;
+      }
+      body {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+      }
+      #stage {
+        position: relative;
+        overflow: hidden;
+        background: #0b0f14;
+      }
+      iframe {
+        border: 0;
+        background: #0b0f14;
+        transform-origin: 0 0;
+        display: block;
+      }
+      #label {
+        position: fixed;
+        right: 8px;
+        bottom: 6px;
+        color: rgba(255, 255, 255, 0.3);
+        font: 11px ui-monospace, monospace;
+        z-index: 10;
+        pointer-events: none;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="stage"><iframe id="app" title="preview"></iframe></div>
+    <div id="label"></div>
+    <script>
+      const params = new URLSearchParams(location.search);
+      const width = Number(params.get('w') || 1440);
+      const minHeight = Number(params.get('h') || (width < 768 ? 812 : 900));
+      const path = params.get('path') || '/admin/';
+      const scale = width >= 1024 ? Math.min(1, 1024 / width) : 1;
+      const frame = document.getElementById('app');
+      const stage = document.getElementById('stage');
+      const label = document.getElementById('label');
+
+      frame.src = path;
+      frame.style.width = width + 'px';
+      frame.style.transform = 'scale(' + scale + ')';
+      stage.style.width = Math.round(width * scale) + 'px';
+      label.textContent = width + 'px · ' + path;
+
+      let lastHeight = 0;
+      function measure() {
+        try {
+          const doc = frame.contentDocument;
+          if (!doc || !doc.body) return;
+          const height = Math.max(
+            doc.documentElement.scrollHeight,
+            doc.body.scrollHeight,
+            minHeight,
+          );
+          if (height !== lastHeight) {
+            lastHeight = height;
+            frame.style.height = height + 'px';
+            stage.style.height = Math.round(height * scale) + 'px';
+          }
+        } catch (error) {
+          /* 跨域时忽略 */
+        }
+      }
+      frame.addEventListener('load', measure);
+      setInterval(measure, 400);
+      setTimeout(() => clearInterval(measure), 15000);
+    </script>
+  </body>
+</html>
