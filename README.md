@@ -96,10 +96,12 @@ open http://localhost:8899/admin                                     # 后台（
 
 ```bash
 npm install                                  # 或 pnpm install
-npm --prefix admin install && npm --prefix admin run build   # 构建管理后台（可选，不构建则 /admin 显示提示页）
+bash scripts/fetch-captcha-model.sh          # 下载 ONNX 模型（14MB，仓库不跟踪；Docker 构建会自动下）
+npm --prefix admin install && npm --prefix admin run build   # 构建管理后台（不构建则 /admin 显示构建提示页）
 bash start.sh                                # 拉起 captcha + duck-main
-node test/v1-check.js                        # 契约自检（用假上游，不碰网络）
+open http://127.0.0.1:8899/admin              # 首次 → /admin/setup，之后全在后台配置
 ```
+
 
 `start.sh` 保留「不用 Docker 直接跑」的能力，并修掉了原版 trap bug：任一子进程退出会留下另一个孤儿进程。
 
