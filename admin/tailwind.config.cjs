@@ -98,12 +98,14 @@ module.exports = {
           to: { opacity: '1' },
         },
         'fade-up': {
-          from: { opacity: '0', transform: 'translateY(6px)' },
-          to: { opacity: '1', transform: 'translateY(0)' },
+          // 注意：入场动画不碰 opacity —— 浏览器在后台会把动画停在首帧，
+          // 若首帧 opacity:0 就会出现"内容已加载但看不见、还占位"的空洞。
+          from: { transform: 'translateY(6px)' },
+          to: { transform: 'translateY(0)' },
         },
         'scale-in': {
-          from: { opacity: '0', transform: 'scale(0.97)' },
-          to: { opacity: '1', transform: 'scale(1)' },
+          from: { transform: 'scale(0.985)' },
+          to: { transform: 'scale(1)' },
         },
         'slide-in-right': {
           from: { transform: 'translateX(24px)', opacity: '0' },

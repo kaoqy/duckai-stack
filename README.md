@@ -338,6 +338,10 @@ React 19 + TypeScript(strict) + Tailwind 3 + Radix 原语（shadcn/ui 风格封�
 | 9 | 拖拽弹簧 1200/80 零回弹；点赞 380/18 微弹 | `Overlay.tsx` 抽屉拖拽关闭（拖动 1:1 跟手、松手 `cubic-bezier(.22,.61,.36,1)` 零回弹）；画廊 ❤ 用 `ease-pop` + `scale-110` |
 | 10 | 复制对勾 2.5s 自隐 | `lib/hooks.ts` 的 `useCopy(2500)`，`CopyButton` 成功后显示对勾 2.5 秒回退 |
 
+> 附加稳健性：入场动画（`fade-up` / `scale-in`）**只动 transform，不动 opacity**。
+> 浏览器在后台会把动画停在首帧，如果首帧 `opacity:0`，内容会"已加载但看不见还占位"——
+> 这条是在真机录制时抓到的真实问题，已从 keyframes 层面修掉。
+
 ### 5.3 所有配置都在后台
 
 用户只需要 `docker run` 起服务，**其余全部在后台完成**：
