@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { ApiError, api, errorMessage, type SettingItem } from '@/lib/api';
 import { cn } from '@/lib/cn';
+import { Collapse } from '@/components/ui/Collapse';
 import { formatNumber } from '@/lib/format';
 import { useAsync } from '@/lib/hooks';
 import { useToast } from '@/lib/toast';
@@ -214,9 +215,12 @@ function SettingRow({
             ? ` · 范围 ${item.min ?? '—'}–${item.max ?? '—'}`
             : ''}
         </p>
+        {item.hint ? (
+          <p className="mt-1 max-w-[62ch] text-[11.5px] leading-5 text-muted/90">{item.hint}</p>
+        ) : null}
         {item.danger ? (
           <p className="mt-1 text-[11.5px] leading-5 text-danger/90">
-            调整此项可能影响在线流量，保存前会二次确认。
+            调整此项会立即影响在线流量，保存前会二次确认。
           </p>
         ) : null}
         <FieldError>{error}</FieldError>
@@ -636,17 +640,19 @@ export default function SettingsPage() {
                         aria-hidden
                       />
                     </button>
-                    {isCollapsed ? null : group.items.map((item) => (
-                      <SettingRow
-                        key={item.key}
-                        item={item}
-                        value={valueOf(item)}
-                        dirty={isDirty(item)}
-                        error={errors[item.key]}
-                        onChange={(next) => setDraft(item, next)}
-                        onResetDefault={() => setDraft(item, item.default)}
-                      />
-                    ))}
+                    <Collapse open={!isCollapsed}>
+                      {group.items.map((item) => (
+                        <SettingRow
+                          key={item.key}
+                          item={item}
+                          value={valueOf(item)}
+                          dirty={isDirty(item)}
+                          error={errors[item.key]}
+                          onChange={(next) => setDraft(item, next)}
+                          onResetDefault={() => setDraft(item, item.default)}
+                        />
+                      ))}
+                    </Collapse>
                   </Card>
                 );
               })}

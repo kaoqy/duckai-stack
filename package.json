@@ -1,6 +1,6 @@
 {
   "name": "duckai-stack",
-  "version": "0.2.0",
+  "version": "0.1.0",
   "private": true,
   "description": "OpenAI-compatible chat + image API backed by duck.ai, with croxy proxy and a local ONNX captcha solver",
   "workspaces": [

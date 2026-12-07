@@ -605,7 +605,12 @@ test('acquire() limits per-node concurrency and times out with 429 ERR_POOL_BUSY
   const target = await startHttpTarget();
   await socksServer.listen();
   const manager = new UpstreamManager({
-    config: createConfig({ proxy: { probeTarget: `127.0.0.1:${target.port}` }, pool: { size: 1 }, queue: { timeoutMs: 150 } }),
+    // 每个 socks 出口的并发上限现在是 proxy.maxInFlight（与 croxy 的 pool.size 解耦）
+    config: createConfig({
+      proxy: { probeTarget: `127.0.0.1:${target.port}`, maxInFlight: 1 },
+      pool: { size: 1 },
+      queue: { timeoutMs: 150 },
+    }),
     repo: fakeRepo([nodeFor(socksServer, 1)]),
     fallback: fakeFallback(),
     clientOptions: { baseUrl: `http://127.0.0.1:${target.port}` },

@@ -26,7 +26,7 @@ const { openDatabase, closeDatabase, db } = require('./src/db');
 const repo = require('./src/db/repo');
 const { Scheduler } = require('./src/queue/scheduler');
 const { CircuitBreaker } = require('./src/upstream/breaker');
-const { createV1Router } = require('./src/routes/v1');
+const { createV1Router, createPublicFilesRouter } = require('./src/routes/v1');
 const { createSystemRouters } = require('./src/routes/system');
 const { createAdminStatic } = require('./src/routes/admin-static');
 const { MODELS, FREE_MODELS } = require('./src');
@@ -196,6 +196,15 @@ async function start() {
   });
   const requireAdmin = authModules.createRequireAdmin({ repo, config });
 
+  // 本地图片留存清理（image.retentionDays / retentionMaxFiles / retentionSweepMs）
+  const { startRetention } = require('./src/images/retention');
+  const retention = startRetention({
+    config,
+    repo,
+    logger,
+    outputDir: cfg.outputDir,
+  });
+
   // 配置热生效：后台设置页 PATCH 后立即作用于调度器（并发/队列上限）与上游管理器
   // （节点、选路策略、探测参数）。注意 pool.size / pool.spare 是启动期构造参数，
   // 标注为"重启生效"，这里不做虚假热更新。
@@ -209,6 +218,11 @@ async function start() {
       proxyManager?.applyConfig?.();
     } catch (error) {
       logger.warn('[config] proxy.applyConfig failed', { error: error.message });
+    }
+    try {
+      retention.refresh();
+    } catch (error) {
+      logger.warn('[config] retention refresh failed', { error: error.message });
     }
   });
 
@@ -251,8 +265,9 @@ async function start() {
 
   const system = createSystemRouters({ config, scheduler, breaker, pool, db, proxyManager, healthState, startedAt: Date.now() });
 
-  // 1) 公开探针
+  // 1) 公开探针 + 公开图片（文件名不可枚举；配置中心可关闭免鉴权）
   app.use(system.publicRouter);
+  app.use(createPublicFilesRouter({ config }));
 
   // 2) 后台 API（cookie 会话；/admin/api/bootstrap|setup|login 内部放行）
   const adminApi = require('./src/routes/admin-api').createAdminApiRouter({
@@ -270,6 +285,7 @@ async function start() {
       // 内置兼容密钥（旧 API_KEY）供「系统」页展示掩码 / 显式 reveal
       legacyKey: legacyKeyInfo,
       logs: logger,
+      retention,
     },
     version: require('../package.json').version,
   });
@@ -412,6 +428,11 @@ async function start() {
       db.flush();
     } catch (error) {
       logger.error('[shutdown] db flush failed', { error: error.message });
+    }
+    try {
+      retention.stop();
+    } catch (error) {
+      /* ignore */
     }
     try {
       await proxyManager?.close?.();

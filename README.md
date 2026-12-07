@@ -34,6 +34,10 @@ OpenAI 兼容的 **duck.ai 网关**：把一个单进程、单密钥、无排队
 
 ## 1. 快速开始
 
+> 当前版本 **v0.1.0**。图片模型 `gpt-image-2` 支持三种调用方式，图片 URL 可免鉴权，
+> 本地留存天数可在后台配置，SOCKS 出口默认「自适应多节点」选路。详见
+> [§4.3](#43-图片模型-gpt-image-2与三种调用方式) 与 [§7](#7-socks5-分流)。
+
 ### 1.1 一键启动（**只需要 `docker run`**，其余全在后台配）
 
 ```bash
@@ -213,6 +217,44 @@ npm --prefix admin run dev        # webpack watch + 本地 mock API，见 admin/
 
 ---
 
+## 4.3 图片模型 gpt-image-2（与三种调用方式）
+
+`/v1/models` 与 `/models` 里都包含 `gpt-image-2`，并带 `kind: "image"` 与
+`endpoints / sizes / aspect_ratios / max_images / supports_edits` 元数据。
+同一个模型支持三种接口调用：
+
+| 接口 | 请求 | 说明 |
+|---|---|---|
+| `POST /v1/images/generations` | `{"model":"gpt-image-2","prompt":"…","n":1,"size":"1024x1024","response_format":"url\|b64_json"}` | 标准 OpenAI 出图 |
+| `POST /v1/images/edits` | JSON：`{"model":"gpt-image-2","prompt":"…","image":"<base64/data-url/公网URL>","images":[…]}`；或 `multipart/form-data`：`image=<文件>` + 其它字段 | 改图 / 参考图，最多 3 张 |
+| `POST /v1/chat/completions` | `{"model":"gpt-image-2","messages":[{"role":"user","content":"画一只柴犬"}]}` | 只支持 chat 的客户端也能出图：返回 chat 形状（`content` 是 markdown 图片、另附 `images[]`） |
+
+```bash
+# 1) 出图
+curl -s localhost:8899/v1/images/generations -H "Authorization: Bearer $KEY" \
+  -H 'Content-Type: application/json' \
+  -d '{"model":"gpt-image-2","prompt":"一只戴墨镜的柴犬","size":"1024x1024"}'
+
+# 2) 改图（multipart）
+curl -s localhost:8899/v1/images/edits -H "Authorization: Bearer $KEY" \
+  -F model=gpt-image-2 -F prompt="改成水彩风" -F image=@input.png
+
+# 3) 用 chat 接口出图
+curl -s localhost:8899/v1/chat/completions -H "Authorization: Bearer $KEY" \
+  -H 'Content-Type: application/json' \
+  -d '{"model":"gpt-image-2","messages":[{"role":"user","content":"画一只柴犬"}]}'
+```
+
+**图片 URL 与本地留存**（配置中心可改，即时生效）：
+
+- `image.publicUrls`（默认开）：`GET /files/<文件名>` **不需要 API Key**，带
+  `Cache-Control: immutable` 长缓存；文件名形如 `gen-<时间戳>-<8 位随机 hex>.<ext>`，不可枚举。
+  想收回公开访问就把这项关掉，`/files` 立即回到鉴权保护。
+- `image.retentionDays`（默认 7 天，0=永久）、`image.retentionMaxFiles`（默认 5000，0=不限）、
+  `image.retentionSweepMs`（清理间隔）：后台按天/按数量清理本地图片并同步删画廊元数据行；
+  「系统」页有「立即清理」按钮，可手动跑一轮并看到扫描数/删除数/释放空间。
+  只删本服务生成的 `gen-*` 文件，`output/` 里其它文件不动。
+
 ## 4. 超时矩阵与状态码
 
 ### 4.1 超时矩阵（全部可配，逐段独立计时）
@@ -280,6 +322,21 @@ React 19 + TypeScript(strict) + Tailwind 3 + Radix 原语（shadcn/ui 风格封�
 尊重 `prefers-reduced-motion`、中文文案、lucide 图标（不用 emoji）。
 响应式：≥1280 左侧固定导航；768–1279 折叠图标栏；<768 底部标签栏 + 表格转卡片。
 ⌘K 命令面板：跳页 / 搜 key / 搜图片 prompt。
+
+### 5.2.1 高定细节（10 条硬规则与落点）
+
+| # | 规则 | 实现落点 |
+|---|---|---|
+| 1 | 禁 `#000`、禁黑框，靠 1–3% 微明度做 **4 层背景** | `tailwind.config.cjs` 的 `bg/surface/surface-2/surface-3` + `styles.css` 的 `--bg-0…--bg-3`；全站无 `bg-black`、无黑色描边（描边统一 `rgba(255,255,255,.07)`） |
+| 2 | 输入框聚焦**禁描边**，改双环阴影 | `styles.css` 里 `:where(input,textarea,select):focus` → `box-shadow: inset 0 0 0 1px accent/.55 + 0 0 0 3px accent/.14`；`Field.tsx` 用 `focus:outline-none` |
+| 3 | 暗色字重**整体降 40** | `tailwind.config.cjs` 的 `fontWeight`：`normal 260 / medium 300 / semibold 360 / bold 420`，全站不再出现 500+ |
+| 4 | 流式打字 `blur(6px)` 渐显，120ms、字间错开 30ms | `components/ui/StreamText.tsx` + `@keyframes stream-in`；日志页新到行用它 |
+| 5 | 图标下移 `0.125em` 对齐 | `styles.css` 对行内 `svg.lucide` 统一 `transform: translateY(0.125em)` |
+| 6 | 数字锁 `tabular-nums` 防抖 | `.nums` / `[data-nums]` + `font-feature-settings:'tnum'`，数字变化不做宽度动画 |
+| 7 | 折叠用 **Grid `0fr→1fr`** | `components/ui/Collapse.tsx`（`.collapse-grid`），配置中心分组折叠已替换掉条件渲染 |
+| 8 | 正文 `text-wrap: pretty` | `styles.css` 对 `body/p/li/dd/blockquote` 生效，标题用 `balance` |
+| 9 | 拖拽弹簧 1200/80 零回弹；点赞 380/18 微弹 | `Overlay.tsx` 抽屉拖拽关闭（拖动 1:1 跟手、松手 `cubic-bezier(.22,.61,.36,1)` 零回弹）；画廊 ❤ 用 `ease-pop` + `scale-110` |
+| 10 | 复制对勾 2.5s 自隐 | `lib/hooks.ts` 的 `useCopy(2500)`，`CopyButton` 成功后显示对勾 2.5 秒回退 |
 
 ### 5.3 所有配置都在后台
 

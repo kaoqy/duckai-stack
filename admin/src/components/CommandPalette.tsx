@@ -41,7 +41,7 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
   return (
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
       <DialogPrimitive.Portal>
-        <DialogPrimitive.Overlay className="fixed inset-0 z-[75] bg-black/70 backdrop-blur-[3px] data-[state=open]:animate-fade-in" />
+        <DialogPrimitive.Overlay className="fixed inset-0 z-[75] bg-bg/80 backdrop-blur-[3px] data-[state=open]:animate-fade-in" />
         <DialogPrimitive.Content
           className="fixed left-1/2 top-[10vh] z-[76] w-[calc(100vw-2rem)] max-w-xl -translate-x-1/2 overflow-hidden rounded-2xl border border-line bg-surface shadow-pop focus:outline-none data-[state=open]:animate-scale-in"
           onOpenAutoFocus={(e) => {

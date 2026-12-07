@@ -20,6 +20,7 @@ import { Button } from '@/components/ui/Button';
 import { Input, Switch } from '@/components/ui/Field';
 import { EmptyState, ErrorState, Skeleton } from '@/components/ui/Feedback';
 import { Card } from '@/components/ui/Surface';
+import { StreamText } from '@/components/ui/StreamText';
 import { Segmented } from '@/components/ui/Segmented';
 
 type LevelFilter = 'all' | 'debug' | 'info' | 'warn' | 'error';
@@ -90,6 +91,8 @@ export default function LogsPage() {
   );
 
   const scrollerRef = useRef<HTMLDivElement>(null);
+  const topTsRef = useRef<number | null>(null);
+  const [freshKey, setFreshKey] = useState<string | null>(null);
 
   const items = useMemo(() => {
     const raw = [...(logs.data?.items ?? [])].sort((a, b) => a.ts - b.ts);
@@ -135,6 +138,15 @@ export default function LogsPage() {
     if (!el) return;
     el.scrollTop = el.scrollHeight;
   }, [items.length, autoScroll]);
+
+  useEffect(() => {
+    const top = items[0];
+    if (!top) return;
+    if (topTsRef.current !== null && top.ts !== topTsRef.current) {
+      setFreshKey(`${top.ts}-0`);
+    }
+    topTsRef.current = top.ts;
+  }, [items]);
 
   return (
     <div>
@@ -281,7 +293,11 @@ export default function LogsPage() {
                     <span className="w-[74px] shrink-0 text-faint">{new Date(log.ts).toLocaleTimeString('zh-CN', { hour12: false })}</span>
                     <LogLevel level={log.level} />
                     <span className={cn('min-w-0 flex-1 break-words', s.text === 'text-faint' ? 'text-muted' : 'text-fg')}>
-                      {log.msg}
+                      {i === 0 && freshKey === `${log.ts}-0` ? (
+                        <StreamText text={log.msg} className="text-pretty-wrap" />
+                      ) : (
+                        log.msg
+                      )}
                       {fields ? (
                         <span className="ml-2 hidden break-all text-[10.5px] text-faint sm:inline">{fields}</span>
                       ) : null}

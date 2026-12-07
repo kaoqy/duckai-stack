@@ -27,6 +27,7 @@ const SUITES = [
   { name: 'auth（密码/会话/限流/多密钥）', file: 'test/auth.test.js', kind: 'node-test' },
   { name: 'admin-api（后台 HTTP 契约）', file: 'test/admin-api.test.js', kind: 'node-test' },
   { name: 'system-api（配置中心/系统页/自检/引导）', file: 'test/system-api.test.js', kind: 'node-test' },
+  { name: 'images-retention（图片留存/自动选路）', file: 'test/images-retention.test.js', kind: 'node-test' },
   { name: 'socks（SOCKS5 connector 端到端）', file: 'test/socks.test.js', kind: 'node-test' },
   { name: 'proxy（节点池/选路/健康/回退）', file: 'test/proxy.test.js', kind: 'node-test' },
   { name: 'v1 契约 + 代理层', file: 'test/v1-check.js', kind: 'script' },

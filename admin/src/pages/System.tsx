@@ -19,7 +19,13 @@ import {
   Terminal,
   XCircle,
 } from 'lucide-react';
-import { api, errorMessage, type SelfCheckItem, type SelfCheckResult } from '@/lib/api';
+import {
+  api,
+  errorMessage,
+  type RetentionSummary,
+  type SelfCheckItem,
+  type SelfCheckResult,
+} from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { formatBytes, formatDateTime, formatDuration, formatNumber } from '@/lib/format';
 import { useAsync } from '@/lib/hooks';
@@ -150,6 +156,23 @@ export default function SystemPage() {
   const navigate = useNavigate();
   const system = useAsync((signal) => api.system(signal), [], { refreshMs: 30_000 });
   const [checking, setChecking] = useState(false);
+  const [sweeping, setSweeping] = useState(false);
+  const [sweepResult, setSweepResult] = useState<RetentionSummary | null>(null);
+
+  const runSweep = async () => {
+    if (sweeping) return;
+    setSweeping(true);
+    try {
+      const result = await api.retentionSweep();
+      setSweepResult(result.summary);
+      toast.show(result.ok ? 'success' : 'info', '清理完成');
+      void system.reload();
+    } catch (error) {
+      toast.show('error', '清理失败', errorMessage(error));
+    } finally {
+      setSweeping(false);
+    }
+  };
   const [checkResult, setCheckResult] = useState<SelfCheckResult | null>(null);
   const [checkError, setCheckError] = useState<string | null>(null);
 
@@ -325,6 +348,49 @@ export default function SystemPage() {
               {data.captcha?.error ? (
                 <p className="mt-2 rounded-lg border border-danger/20 bg-danger-soft px-2.5 py-1.5 text-[11px] text-danger">
                   {data.captcha.error}
+                </p>
+              ) : null}
+            </Card>
+
+            <Card className="p-5">
+              <h3 className="mb-2 flex items-center gap-2 text-[13.5px] font-semibold text-fg">
+                <HardDrive className="h-4 w-4 text-faint" aria-hidden />
+                本地图片
+              </h3>
+              <InfoRow label="留存天数">
+                <span className="nums text-fg">
+                  {data.output?.retention?.days ? `${data.output.retention.days} 天` : '永久'}
+                </span>
+              </InfoRow>
+              <InfoRow label="数量上限">
+                <span className="nums">
+                  {data.output?.retention?.maxFiles ? formatNumber(data.output.retention.maxFiles) : '不限'}
+                </span>
+              </InfoRow>
+              <InfoRow label="公开 URL">
+                {data.output?.retention?.publicUrls === false ? (
+                  <Badge tone="warn" dot>需 API Key</Badge>
+                ) : (
+                  <Badge tone="success" dot>免鉴权</Badge>
+                )}
+              </InfoRow>
+              <Button
+                size="sm"
+                variant="secondary"
+                className="mt-3 w-full"
+                onClick={() => void runSweep()}
+                disabled={sweeping}
+                icon={sweeping ? <RefreshCw className="h-3.5 w-3.5 animate-spin" aria-hidden /> : undefined}
+              >
+                {sweeping ? '清理中…' : '立即清理'}
+              </Button>
+              {sweepResult ? (
+                <p className="mt-2 text-[11px] leading-5 text-muted">
+                  {sweepResult.skipped
+                    ? '留存清理未启用（配置中心里把天数或数量上限设为大于 0 即生效）'
+                    : `扫描 ${sweepResult.scanned ?? 0} 个，按天数删 ${sweepResult.deletedByAge ?? 0} 个、按数量删 ${
+                        sweepResult.deletedByCount ?? 0
+                      } 个，释放 ${formatBytes(sweepResult.bytesFreed ?? 0)}`}
                 </p>
               ) : null}
             </Card>

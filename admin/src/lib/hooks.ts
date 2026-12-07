@@ -125,7 +125,7 @@ export function useDebouncedValue<T>(value: T, delay = 300): T {
   return debounced;
 }
 
-export function useCopy(timeout = 1600) {
+export function useCopy(timeout = 2500) {
   const [copied, setCopied] = useState(false);
   const timerRef = useRef<number | undefined>(undefined);
 

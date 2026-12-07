@@ -132,7 +132,7 @@ class MemoryRepo {
 async function buildHarness(options = {}) {
   const { Scheduler } = require('../../duck-main/src/queue/scheduler');
   const { CircuitBreaker } = require('../../duck-main/src/upstream/breaker');
-  const { createV1Router } = require('../../duck-main/src/routes/v1');
+  const { createV1Router, createPublicFilesRouter } = require('../../duck-main/src/routes/v1');
 
   for (const [key, value] of Object.entries(options.settings || {})) {
     const result = config.set(key, value, { silent: true });
@@ -149,9 +149,16 @@ async function buildHarness(options = {}) {
   const app = express();
   app.use(express.json({ limit: '20mb' }));
   app.use(express.raw({ type: ['image/*', 'application/octet-stream'], limit: '20mb' }));
+  // 公开图片路由（免鉴权）必须挂在"鉴权"之前，和 server.js 一致
+  app.use(createPublicFilesRouter({ config }));
   app.use((req, res, next) => {
     req.id = `t-${Math.random().toString(36).slice(2, 8)}`;
-    req.apiKeyId = req.get('x-test-key') || 'k1';
+    // 模拟 server.js 的 API Key 鉴权：没有 key 就 401（公开路由已在上面处理）
+    const presented = req.get('authorization') || req.get('x-test-key') || '';
+    req.apiKeyId = 'k1';
+    if (!presented && !/^\/(health|readyz|metrics)/.test(req.path)) {
+      return res.status(401).json({ error: { message: 'invalid api key', code: 'ERR_UNAUTHORIZED' } });
+    }
     next();
   });
   const router = createV1Router({

@@ -7,6 +7,11 @@
  *                 random starvation, honours node.weight from proxy_node.
  * - `leastconn` : pick the node with the fewest in-flight requests; ties break on
  *                 fewer completed requests, then on node order (stable).
+ * - `auto`      : 面向"多节点 + 高并发"的自适应策略：
+ *                 1) 先排除已满载（inFlight >= maxInFlight）或已摘除的节点；
+ *                 2) 用 (inFlight + 1) / weight 估"再加一个请求后的相对压力"，越小越优先；
+ *                 3) 压力接近（差 < 15%）时用最近探测延迟/lastError 打破僵局；
+ *                 4) 全部满载时退回 leastconn（让调用方去等待槽位，而不是直接失败）。
  *
  * Entries are manager node entries: `{ key, node: { weight }, inFlight, stats }`.
  * `alive` may be present (boolean); healthy filtering is the caller's job, but
@@ -64,6 +69,7 @@ class Selector {
       if (preferred.length > 0) pool = preferred;
     }
     if (this.strategy === 'leastconn') return this._leastConn(pool);
+    if (this.strategy === 'auto') return this._auto(pool, options);
     return this._weighted(pool);
   }
 
@@ -87,6 +93,49 @@ class Selector {
     return best.entry;
   }
 
+  /**
+   * 自适应选路：压力优先、延迟决胜；满载节点优先排除。
+   * @param {Array} pool
+   * @param {{maxInFlight?:number}} [options]
+   */
+  _auto(pool, options = {}) {
+    const limitOf = (entry) => {
+      const explicit = Number(entry && entry.maxInFlight);
+      if (Number.isFinite(explicit) && explicit > 0) return explicit;
+      const global = Number(options.maxInFlight);
+      return Number.isFinite(global) && global > 0 ? global : Infinity;
+    };
+    const latencyOf = (entry) => {
+      const health = (entry && entry.health) || {};
+      const latency = Number(health.latencyMs);
+      if (Number.isFinite(latency) && latency >= 0) return latency;
+      const stats = (entry && entry.stats) || {};
+      const avg = Number(stats.avgLatencyMs);
+      return Number.isFinite(avg) && avg >= 0 ? avg : 500;
+    };
+
+    const withCapacity = pool.filter((entry) => Math.max(0, Number(entry.inFlight) || 0) < limitOf(entry));
+    const candidates = withCapacity.length > 0 ? withCapacity : pool;
+
+    let best = null;
+    let bestPressure = Infinity;
+    let bestLatency = Infinity;
+    candidates.forEach((entry) => {
+      const weight = Math.max(1, weightOf(entry));
+      const pressure = (Math.max(0, Number(entry.inFlight) || 0) + 1) / weight;
+      const latency = latencyOf(entry);
+      if (
+        pressure < bestPressure * 0.85 ||
+        (pressure <= bestPressure * 1.15 && latency < bestLatency)
+      ) {
+        best = entry;
+        bestPressure = pressure;
+        bestLatency = latency;
+      }
+    });
+    return best || this._leastConn(pool);
+  }
+
   _leastConn(pool) {
     let best = null;
     let bestScore = Infinity;
@@ -107,6 +156,7 @@ class Selector {
 
 function strateq(value) {
   const text = String(value || '').toLowerCase();
+  if (text === 'auto' || text === 'adaptive') return 'auto';
   if (text === 'leastconn' || text === 'least_conn' || text === 'least-conn') return 'leastconn';
   return 'weighted';
 }

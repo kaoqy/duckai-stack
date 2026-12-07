@@ -170,7 +170,15 @@ function createSystemRoutes(ctx) {
         writable: writable(cfg.dataDir),
         migrations,
       },
-      output: dirSummary(cfg.outputDir),
+      output: {
+        ...dirSummary(cfg.outputDir),
+        retention: {
+          days: Number(config.value('image.retentionDays')) || 0,
+          maxFiles: Number(config.value('image.retentionMaxFiles')) || 0,
+          sweepMs: Number(config.value('image.retentionSweepMs')) || 0,
+          publicUrls: config.get().imagePublicUrls !== false,
+        },
+      },
       memory: (() => {
         const mem = process.memoryUsage();
         return { rssBytes: mem.rss, heapUsedBytes: mem.heapUsed, heapTotalBytes: mem.heapTotal };
@@ -290,6 +298,19 @@ function createSystemRoutes(ctx) {
 
       const ok = checks.every((item) => item.ok);
       res.json({ ok, checkedAt: Date.now(), checks });
+    }),
+  );
+
+  /** 手动触发一轮图片留存清理（后台「系统」页用）。 */
+  router.post(
+    '/system/retention/sweep',
+    wrap(async (req, res) => {
+      const retention = services && services.retention;
+      if (!retention || typeof retention.runOnce !== 'function') {
+        return sendError(res, 503, 'ERR_NOT_READY', '清理任务未启用');
+      }
+      const summary = await retention.runOnce();
+      res.json({ ok: !summary.error, summary });
     }),
   );
 

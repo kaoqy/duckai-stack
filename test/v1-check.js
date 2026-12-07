@@ -30,6 +30,10 @@ const os = require('node:os');
 
 const { FakeRunner, MemoryRepo, buildHarness } = require('./support/harness');
 
+/** 1x1 PNG：edits 用例的参考图 */
+const PNG_BASE64 =
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+
 const results = [];
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -53,7 +57,8 @@ async function check(name, fn) {
 async function request(url, { method = 'GET', headers = {}, body = null, signal } = {}) {
   const response = await fetch(url, {
     method,
-    headers: { 'content-type': 'application/json', ...headers },
+    // 测试默认带一个 Key（harness 里 /files 之类的公开路径不校验）
+    headers: { 'content-type': 'application/json', authorization: 'Bearer test-key', ...headers },
     body: body == null ? undefined : JSON.stringify(body),
     signal,
   });
@@ -72,7 +77,7 @@ async function streamRequest(url, body, { abortAfterChunks = null } = {}) {
   const controller = new AbortController();
   const response = await fetch(url, {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers: { 'content-type': 'application/json', authorization: 'Bearer test-key' },
     body: JSON.stringify(body),
     signal: controller.signal,
   });
@@ -299,6 +304,117 @@ async function main() {
     const { status, json } = await request(`${base}/v1/images/generations`, { method: 'POST', body: {} });
     assert.equal(status, 400);
     assert.equal(json.error.code, 'ERR_BAD_REQUEST');
+  });
+
+  /* ------------------- gpt-image-2 与多种接口调用 ------------------- */
+  await check('/v1/models 含 gpt-image-2 且带图片元数据', async () => {
+    const { status, json } = await request(`${base}/v1/models`);
+    assert.equal(status, 200);
+    const imageModel = json.data.find((item) => item.id === 'gpt-image-2');
+    assert.ok(imageModel, '/v1/models 必须包含 gpt-image-2');
+    assert.equal(imageModel.object, 'model');
+    assert.equal(imageModel.kind, 'image');
+    assert.equal(imageModel.image_generation, true);
+    assert.deepEqual(imageModel.endpoints, [
+      '/v1/images/generations',
+      '/v1/images/edits',
+      '/v1/chat/completions',
+    ]);
+    assert.ok(Array.isArray(imageModel.sizes) && imageModel.sizes.length > 0);
+    assert.ok(Array.isArray(imageModel.aspect_ratios));
+    assert.equal(imageModel.supports_edits, true);
+    const chatModel = json.data.find((item) => item.id === 'gpt-6-luna');
+    assert.equal(chatModel.kind, 'chat');
+  });
+
+  await check('/models 也返回 gpt-image-2 的 kind 与描述', async () => {
+    const { status, json } = await request(`${base}/models`);
+    assert.equal(status, 200);
+    const imageModel = json.models.find((item) => item.id === 'gpt-image-2');
+    assert.ok(imageModel, '/models 必须包含 gpt-image-2');
+    assert.equal(imageModel.kind, 'image');
+    assert.equal(imageModel.supportsEdits, true);
+    assert.ok(imageModel.description);
+  });
+
+  await check('接口二：/v1/images/edits（JSON base64 参考图）', async () => {
+    const { status, json } = await request(`${base}/v1/images/edits`, {
+      method: 'POST',
+      body: {
+        model: 'gpt-image-2',
+        prompt: '把这张图改成水彩风',
+        image: `data:image/png;base64,${PNG_BASE64}`,
+        response_format: 'b64_json',
+        size: '1024x1024',
+      },
+    });
+    assert.equal(status, 200, `edits 应 200，实际 ${status} ${JSON.stringify(json)}`);
+    assert.ok(Array.isArray(json.data) && json.data.length === 1);
+    assert.ok(typeof json.data[0].b64_json === 'string' && json.data[0].b64_json.length > 20);
+    assert.equal(json.model, 'gpt-image-2');
+    // 参考图必须真的传到上游
+    const upstream = harness.runner.lastParams;
+    assert.ok(upstream && upstream.options && Array.isArray(upstream.options.images), '参考图应传给上游');
+    assert.equal(upstream.options.images.length, 1);
+  });
+
+  await check('接口二：/v1/images/edits（multipart/form-data 上传）', async () => {
+    const form = new FormData();
+    form.append('model', 'gpt-image-2');
+    form.append('prompt', '换成赛博朋克风格');
+    form.append('image', new Blob([Buffer.from(PNG_BASE64, 'base64')], { type: 'image/png' }), 'input.png');
+    const response = await fetch(`${base}/v1/images/edits`, {
+      method: 'POST',
+      headers: { authorization: 'Bearer test' },
+      body: form,
+    });
+    const text = await response.text();
+    assert.equal(response.status, 200, `multipart edits 应 200，实际 ${response.status} ${text.slice(0, 200)}`);
+    const json = JSON.parse(text);
+    assert.ok(Array.isArray(json.data) && json.data.length === 1);
+    assert.ok(json.data[0].url.startsWith('http'));
+  });
+
+  await check('接口三：/v1/chat/completions 指定 gpt-image-2 自动出图', async () => {
+    const { status, json } = await request(`${base}/v1/chat/completions`, {
+      method: 'POST',
+      body: {
+        model: 'gpt-image-2',
+        messages: [{ role: 'user', content: '画一只戴墨镜的柴犬' }],
+      },
+    });
+    assert.equal(status, 200, `chat+图片模型应 200，实际 ${status} ${JSON.stringify(json)}`);
+    assert.equal(json.object, 'chat.completion');
+    assert.equal(json.model, 'gpt-image-2');
+    assert.ok(json.choices[0].message.content.includes('!['), 'content 里应是 markdown 图片');
+    assert.ok(Array.isArray(json.images) && json.images.length === 1);
+    assert.ok(json.images[0].url.startsWith('http'));
+    assert.ok(json.images[0].file.startsWith('gen-'));
+    assert.ok(json.usage.total_tokens > 0);
+  });
+
+  await check('图片 URL 默认免鉴权（不带 API Key 也能取）', async () => {
+    const rows = repo.rows.image;
+    assert.ok(rows.length > 0, '应先有图片记录');
+    const file = rows[rows.length - 1].file;
+    const open = await fetch(`${base}/files/${file}`); // 故意不带 Authorization
+    assert.equal(open.status, 200, '公开图片应可无 Key 访问');
+    assert.equal(open.headers.get('cache-control'), 'public, max-age=31536000, immutable');
+    const bad = await fetch(`${base}/files/..%2F..%2Fetc%2Fpasswd`);
+    assert.equal(bad.status, 404, '路径穿越必须 404');
+  });
+
+  await check('关闭 image.publicUrls 后 /files 回到鉴权保护', async () => {
+    const config = require('../duck-main/src/config');
+    config.set('image.publicUrls', false, { silent: true });
+    config.loadDbOverrides([]);
+    const file = repo.rows.image[repo.rows.image.length - 1].file;
+    const noKey = await fetch(`${base}/files/${file}`);
+    assert.equal(noKey.status, 401, `关闭公开后应 401，实际 ${noKey.status}`);
+    const withKey = await fetch(`${base}/files/${file}`, { headers: { authorization: 'Bearer test' } });
+    assert.equal(withKey.status, 200, '带 Key 仍可访问');
+    config.set('image.publicUrls', true, { silent: true });
+    config.loadDbOverrides([]);
   });
 
   /* ------------------------------- /files ------------------------------- */

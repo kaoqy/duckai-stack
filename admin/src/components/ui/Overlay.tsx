@@ -1,4 +1,5 @@
 import * as DialogPrimitive from '@radix-ui/react-dialog';
+import { useRef, useState } from 'react';
 import { AlertTriangle, X } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { cn } from '@/lib/cn';
@@ -15,7 +16,7 @@ function Overlay({ className }: { className?: string }) {
   return (
     <DialogPrimitive.Overlay
       className={cn(
-        'fixed inset-0 z-50 bg-black/65 backdrop-blur-[3px] data-[state=open]:animate-fade-in',
+        'fixed inset-0 z-50 bg-bg/75 backdrop-blur-[3px] data-[state=open]:animate-fade-in',
         className,
       )}
     />
@@ -117,8 +118,32 @@ export function Drawer({
   footer?: ReactNode;
   width?: string;
 }) {
+  // 拖拽关闭：拖拽期间 1:1 跟手（无过渡），松手用 1200/80 的零回弹曲线
+  const [dragX, setDragX] = useState(0);
+  const [dragging, setDragging] = useState(false);
+  const dragRef = useRef({ startX: 0, startedAt: 0, moved: false });
+
+  const endDrag = () => {
+    if (!dragging) return;
+    const width = typeof window !== 'undefined' ? window.innerWidth : 400;
+    const velocity = dragX / Math.max(1, Date.now() - dragRef.current.startedAt);
+    setDragging(false);
+    if (dragX > Math.min(160, width * 0.28) || velocity > 0.6) {
+      onOpenChange(false);
+      setTimeout(() => setDragX(0), 220);
+    } else {
+      setDragX(0);
+    }
+  };
+
   return (
-    <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
+    <DialogPrimitive.Root
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) setDragX(0);
+        onOpenChange(next);
+      }}
+    >
       <DialogPrimitive.Portal>
         <Overlay />
         <DialogPrimitive.Content
@@ -127,6 +152,26 @@ export function Drawer({
             'data-[state=open]:animate-slide-in-right',
             width,
           )}
+          style={{
+            transform: dragX ? `translateX(${dragX}px)` : undefined,
+            transition: dragging ? 'none' : 'transform 220ms cubic-bezier(0.22, 0.61, 0.36, 1)',
+            touchAction: 'pan-y',
+          }}
+          onPointerDown={(event) => {
+            // 交互元素上的按下不算拖拽
+            const target = event.target as HTMLElement | null;
+            if (target && target.closest('input,textarea,select,button,a,[role="slider"],[data-no-drag]')) return;
+            dragRef.current = { startX: event.clientX, startedAt: Date.now(), moved: false };
+            setDragging(true);
+          }}
+          onPointerMove={(event) => {
+            if (!dragging) return;
+            const dx = Math.max(0, event.clientX - dragRef.current.startX);
+            if (dx > 4) dragRef.current.moved = true;
+            setDragX(dx);
+          }}
+          onPointerUp={endDrag}
+          onPointerCancel={endDrag}
         >
           <div className="flex items-start justify-between gap-4 border-b border-line px-5 py-4 pr-12">
             <div className="min-w-0">

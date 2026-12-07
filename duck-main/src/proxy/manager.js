@@ -47,7 +47,9 @@ const DEFAULT_SETTINGS = {
   retryBaseMs: 500,
   retryMaxMs: 8000,
   poolSize: 4,
+  maxInFlight: 8,
   queueTimeoutMs: 30000,
+  queueWaitMs: 30000,
 };
 
 const NETWORK_CODE_RE =
@@ -376,7 +378,10 @@ class UpstreamManager {
       retryBaseMs: Number(readConfig(config, 'retry.baseMs', DEFAULT_SETTINGS.retryBaseMs)),
       retryMaxMs: Number(readConfig(config, 'retry.maxMs', DEFAULT_SETTINGS.retryMaxMs)),
       poolSize: Math.max(1, Number(readConfig(config, 'pool.size', DEFAULT_SETTINGS.poolSize))),
+      // 每个 socks 出口的并发上限（与 croxy 会话池大小解耦）：多节点高并发的核心旋钮
+      maxInFlight: Math.max(1, Number(readConfig(config, 'proxy.maxInFlight', DEFAULT_SETTINGS.maxInFlight))),
       queueTimeoutMs: Number(readConfig(config, 'queue.timeoutMs', DEFAULT_SETTINGS.queueTimeoutMs)),
+      queueWaitMs: Math.max(1000, Number(readConfig(config, 'proxy.queueWaitMs', DEFAULT_SETTINGS.queueWaitMs))),
       envNodes,
       captchaSolver: snapshot.captchaSolver,
       debug: snapshot.debug,
@@ -956,7 +961,7 @@ class UpstreamManager {
     for (;;) {
       if (signal && signal.aborted) throw abortError();
       const withCapacity = this._aliveEntries().filter(
-        (entry) => !entry.broken && entry.inFlight < this.settings.poolSize,
+        (entry) => !entry.broken && entry.inFlight < this.settings.maxInFlight,
       );
       if (withCapacity.length > 0) {
         const entry = this.selector.select(withCapacity);

@@ -27,6 +27,22 @@ const { CircuitOpenError } = require('../upstream/breaker');
 const openai = require('../openai');
 const { detectImageMime, imageExtension } = require('./../index');
 const { imageDimensions } = require('../images/meta');
+const { boundaryOf, readBody, parseMultipart } = require('../http/multipart');
+
+/** 该请求是否是 multipart/form-data（express.json/raw 都不会消费它）。 */
+function isMultipart(req) {
+  return /^multipart\/form-data/i.test(String(req.get('content-type') || ''));
+}
+
+/** 读取并解析 multipart body（用于 /v1/images/edits）。 */
+async function parseMultipartBody(req) {
+  const boundary = boundaryOf(req.get('content-type'));
+  if (!boundary) {
+    throw httpError(400, 'ERR_BAD_REQUEST', 'multipart boundary is missing');
+  }
+  const buffer = await readBody(req, 60 * 1024 * 1024);
+  return parseMultipart(buffer, boundary);
+}
 
 function createV1Router(deps) {
   const {
@@ -159,6 +175,19 @@ function createV1Router(deps) {
       object: 'model',
       created: 0,
       owned_by: model.provider || 'duck.ai',
+      // 扩展字段（OpenAI 客户端会忽略未知字段）：便于客户端区分 chat / image
+      kind: model.kind || (model.imageGeneration ? 'image-capable' : 'chat'),
+      image_generation: !!model.imageGeneration,
+      web_search: !!model.webSearch,
+      ...(model.kind === 'image'
+        ? {
+            endpoints: ['/v1/images/generations', '/v1/images/edits', '/v1/chat/completions'],
+            sizes: model.sizes || null,
+            aspect_ratios: model.aspectRatios || null,
+            max_images: model.maxImages || 1,
+            supports_edits: !!model.supportsEdits,
+          }
+        : {}),
     }));
     res.json({ object: 'list', data });
   });
@@ -171,10 +200,20 @@ function createV1Router(deps) {
       models: modelList().map((model) => ({
         id: model.id,
         name: model.name,
+        kind: model.kind || 'chat',
         provider: model.provider,
         imageGeneration: model.imageGeneration,
         webSearch: model.webSearch,
         reasoningEfforts: model.reasoningEfforts,
+        ...(model.kind === 'image'
+          ? {
+              sizes: model.sizes || null,
+              aspectRatios: model.aspectRatios || null,
+              maxImages: model.maxImages || 1,
+              supportsEdits: !!model.supportsEdits,
+              description: model.description || null,
+            }
+          : {}),
       })),
     });
   });
@@ -259,6 +298,26 @@ function createV1Router(deps) {
       const stream = body.stream === true;
       const keyId = req.apiKeyId || null;
       const includeUsage = !!(body.stream_options && body.stream_options.include_usage);
+
+      // 图片专用模型（如 gpt-image-2）走 chat 接口：把最后一条 user 消息当 prompt 出图。
+      if (require('../models').isImageModel(model)) {
+        const lastUser = [...sourceMessages].reverse().find((message) => String(message.role || '') === 'user');
+        const imagePrompt = lastUser ? openai.openAIContent(lastUser.content).text.trim() : '';
+        const imageRefs = [];
+        if (lastUser) imageRefs.push(...openai.openAIContent(lastUser.content).images);
+        return chatWithImageModel(req, res, {
+          startedAt,
+          prompt: imagePrompt || '生成一张图片',
+          model,
+          keyId,
+          id: openai.openAIChatId(),
+          created: Math.floor(Date.now() / 1000),
+          ratio: openai.normalizeAspectRatio(body.aspect_ratio || body.size || ''),
+          count: Math.min(4, Math.max(1, Number(body.n || 1))),
+          references: imageRefs,
+        });
+      }
+
 
       const clientGone = new AbortController();
       const onClose = () => {
@@ -645,6 +704,110 @@ function createV1Router(deps) {
 
   /* -------------------------------- images -------------------------------- */
 
+  /**
+   * 图片主流程（生成 / 改图 / chat 里指定图片模型，三种接口共用）。
+   * 返回 { saved:[{name,url,mimeType,bytes,base64?}], text, queueMs, upstreamMs }。
+   */
+  async function runImage({
+    req,
+    prompt,
+    model,
+    count,
+    ratio,
+    references,
+    keyId,
+    includeBase64,
+    signal,
+  }) {
+    const finalPrompt = openai.withAspectRatio(prompt, ratio);
+    const normalized = await Promise.all((references || []).map(openai.normalizeReferenceInput));
+    const createImagePart = require('./../index').createImagePart;
+    const parts = normalized.map((item) => createImagePart(item));
+    logger.info('[image] start', {
+      id: req.id,
+      model,
+      count,
+      ratio: ratio || 'auto',
+      refs: parts.length,
+      prompt: short(prompt),
+    });
+
+    const { results, queueMs, upstreamMs } = await scheduler.run(
+      { lane: 'image', keyId, label: `${req.id} image`, signal },
+      async (ctx) => {
+        const deadline = new UpstreamDeadline({
+          connectMs: config.value('timeouts.connectMs'),
+          firstByteMs: config.value('timeouts.firstByteMs'),
+          idleMs: config.value('timeouts.idleMs'),
+          totalMs: config.value('timeouts.totalImageMs'),
+          label: `${req.id} image`,
+        });
+        const upstreamStarted = Date.now();
+        const out = [];
+        try {
+          for (let index = 0; index < count; index += 1) {
+            out.push(
+              await imageWithRetry(req, `${req.id} image#${index + 1}`, () =>
+                runner.generateImage(finalPrompt, {
+                  ...openai.chatOptions({ model }),
+                  ...(parts.length ? { images: parts } : {}),
+                  signal: deadline.signal,
+                }),
+              ),
+            );
+            deadline.touch();
+          }
+          breaker.recordSuccess();
+          return { results: out, queueMs: ctx.waited, upstreamMs: Date.now() - upstreamStarted };
+        } catch (error) {
+          if (!isClientError(error)) breaker.recordFailure();
+          metrics.inc('upstream_errors_total', { code: (error && error.code) || 'ERR_UPSTREAM' });
+          throw error;
+        } finally {
+          deadline.clear();
+        }
+      },
+    );
+
+    const images = results.flatMap((result) => result.images || []);
+    if (images.length === 0) {
+      const policy = openai.upstreamPolicyReason(results);
+      if (policy) {
+        logger.info('[image] blocked by upstream policy', { reason: short(policy, 180) });
+        throw httpError(451, 'ERR_UPSTREAM_POLICY', '图片生成被上游内容策略拒绝，请调整提示词后重试');
+      }
+      throw httpError(502, 'ERR_NO_IMAGE', 'no image was generated');
+    }
+    const saved = await persistImages(images, 'gen', includeBase64, {
+      prompt,
+      model,
+      keyId,
+      proxyId: proxyId(),
+      durationMs: upstreamMs,
+    });
+    const text = results
+      .map((result) => result.text || '')
+      .filter(Boolean)
+      .join('\n');
+    return { saved, text, queueMs, upstreamMs };
+  }
+
+  function imageErrorOf(error) {
+    const status = statusOf(error);
+    return {
+      status,
+      body: {
+        error: {
+          message: (error && error.message) || String(error),
+          type: status === 429 ? 'rate_limit_error' : status === 451 ? 'invalid_request_error' : 'upstream_error',
+          param: null,
+          code: (error && error.code) || 'ERR_UPSTREAM',
+        },
+      },
+    };
+  }
+
+  /** POST /v1/images/generations —— 纯文本出图（OpenAI 兼容）。 */
   router.post(
     '/v1/images/generations',
     route(async (req, res) => {
@@ -661,17 +824,12 @@ function createV1Router(deps) {
         openai.sizeToRatio(body.size);
       const keyId = req.apiKeyId || null;
       const count = Math.min(4, Math.max(1, Number(body.n || 1)));
-      const finalPrompt = openai.withAspectRatio(prompt, ratio);
-      const normalized = await Promise.all(references.map(openai.normalizeReferenceInput));
-      const createImagePart = require('./../index').createImagePart;
-      const parts = normalized.map((item) => createImagePart(item));
 
       const clientGone = new AbortController();
       const onClose = () => {
         if (!res.writableEnded) clientGone.abort();
       };
       res.on('close', onClose);
-
       try {
         breaker.allow();
       } catch (error) {
@@ -690,81 +848,25 @@ function createV1Router(deps) {
       }
 
       try {
-        const { results, queueMs, upstreamMs } = await scheduler.run(
-          { lane: 'image', keyId, label: `${req.id} image`, signal: clientGone.signal },
-          async (ctx) => {
-            const deadline = new UpstreamDeadline({
-              connectMs: config.value('timeouts.connectMs'),
-              firstByteMs: config.value('timeouts.firstByteMs'),
-              idleMs: config.value('timeouts.idleMs'),
-              totalMs: config.value('timeouts.totalImageMs'),
-              label: `${req.id} image`,
-            });
-            const upstreamStarted = Date.now();
-            const out = [];
-            try {
-              for (let index = 0; index < count; index += 1) {
-                out.push(await imageWithRetry(req, `${req.id} image#${index + 1}`, () =>
-                  runner.generateImage(finalPrompt, {
-                    ...openai.chatOptions({ model }),
-                    ...(parts.length ? { images: parts } : {}),
-                    signal: deadline.signal,
-                  }),
-                ));
-                deadline.touch();
-              }
-              breaker.recordSuccess();
-              return { results: out, queueMs: ctx.waited, upstreamMs: Date.now() - upstreamStarted };
-            } catch (error) {
-              if (!isClientError(error)) breaker.recordFailure();
-              metrics.inc('upstream_errors_total', { code: (error && error.code) || 'ERR_UPSTREAM' });
-              throw error;
-            } finally {
-              deadline.clear();
-            }
-          },
-        );
-
-        const images = results.flatMap((result) => result.images || []);
-        if (images.length === 0) {
-          const policy = openai.upstreamPolicyReason(results);
-          if (policy) {
-            logger.info('[image] blocked by upstream policy', { reason: short(policy, 180) });
-            throw httpError(451, 'ERR_UPSTREAM_POLICY', '图片生成被上游内容策略拒绝，请调整提示词后重试');
-          }
-          throw httpError(502, 'ERR_NO_IMAGE', 'no image was generated');
-        }
-        const includeBase64 = responseFormat === 'b64_json' || openai.wantsBase64(req, cfg().includeBase64Default);
-        const saved = await persistImages(images, 'gen', includeBase64, {
+        const { saved, text, queueMs, upstreamMs } = await runImage({
+          req,
           prompt,
           model,
+          count,
+          ratio,
+          references,
           keyId,
-          proxyId: proxyId(),
-          durationMs: upstreamMs,
+          includeBase64: responseFormat === 'b64_json' || openai.wantsBase64(req, cfg().includeBase64Default),
+          signal: clientGone.signal,
         });
         const data = saved.map((item) =>
-          responseFormat === 'b64_json'
-            ? { b64_json: item.base64 || '' }
-            : { url: publicUrl(req, item.url) },
+          responseFormat === 'b64_json' ? { b64_json: item.base64 || '' } : { url: publicUrl(req, item.url) },
         );
-        res.json({
-          created: Math.floor(Date.now() / 1000),
-          data,
-          ...(results.map((result) => result.text || '').filter(Boolean).join('\n')
-            ? { revised_prompt: results.map((result) => result.text || '').filter(Boolean).join('\n') }
-            : {}),
-        });
-        observeRequest({
-          kind: 'image',
-          stream: false,
-          startedAt,
-          queueMs,
-          upstreamMs,
-          status: 200,
-          keyId,
-        });
+        const payload = { created: Math.floor(Date.now() / 1000), data };
+        if (text) payload.revised_prompt = text;
+        res.json(payload);
+        observeRequest({ kind: 'image', stream: false, startedAt, queueMs, upstreamMs, status: 200, keyId });
       } catch (error) {
-        // 上游失败已在 scheduler task 内计入熔断器，这里不重复计数
         observeRequest({
           kind: 'image',
           stream: false,
@@ -781,6 +883,177 @@ function createV1Router(deps) {
       }
     }),
   );
+
+  /**
+   * POST /v1/images/edits —— 改图（OpenAI 兼容）。
+   * 支持两种客户端：
+   *   - JSON：{"image":"<base64|data-url|公网URL>" | "images":[...], "prompt":"...", ...}
+   *   - multipart/form-data：image=<文件>（可多个）+ prompt/model/n/size 等字段
+   */
+  router.post(
+    '/v1/images/edits',
+    route(async (req, res) => {
+      const startedAt = Date.now();
+      let body = req.body && !Buffer.isBuffer(req.body) ? req.body : {};
+      let references = [];
+
+      if (isMultipart(req)) {
+        const parsed = await parseMultipartBody(req);
+        body = parsed.fields;
+        references = parsed.files.map((file) => file.data);
+      } else if (Buffer.isBuffer(req.body)) {
+        references = [req.body];
+      }
+
+      const jsonImages = [];
+      if (body.image !== undefined) jsonImages.push(body.image);
+      if (Array.isArray(body.images)) jsonImages.push(...body.images);
+      for (const item of jsonImages) {
+        references.push(openai.asImageInput(item));
+      }
+      if (references.length === 0) throw httpError(400, 'ERR_BAD_IMAGE', 'image is required');
+      openai.assertReferenceLimit(references);
+
+      const prompt = typeof body.prompt === 'string' ? body.prompt.trim() : '';
+      if (!prompt) throw httpError(400, 'ERR_BAD_REQUEST', 'prompt is required');
+      const model = openai.openAIModel(body.model);
+      const responseFormat = body.response_format === 'b64_json' ? 'b64_json' : 'url';
+      const ratio =
+        openai.normalizeAspectRatio(body.aspect_ratio || body.aspectRatio || body.ratio) ||
+        openai.sizeToRatio(body.size);
+      const keyId = req.apiKeyId || null;
+      const count = Math.min(4, Math.max(1, Number(body.n || 1)));
+
+      const clientGone = new AbortController();
+      const onClose = () => {
+        if (!res.writableEnded) clientGone.abort();
+      };
+      res.on('close', onClose);
+      try {
+        breaker.allow();
+      } catch (error) {
+        res.removeListener('close', onClose);
+        return sendError(res, error);
+      }
+
+      try {
+        const { saved, text, queueMs, upstreamMs } = await runImage({
+          req,
+          prompt,
+          model,
+          count,
+          ratio,
+          references,
+          keyId,
+          includeBase64: responseFormat === 'b64_json' || openai.wantsBase64(req, cfg().includeBase64Default),
+          signal: clientGone.signal,
+        });
+        const data = saved.map((item) =>
+          responseFormat === 'b64_json' ? { b64_json: item.base64 || '' } : { url: publicUrl(req, item.url) },
+        );
+        const payload = { created: Math.floor(Date.now() / 1000), data, model };
+        if (text) payload.revised_prompt = text;
+        res.json(payload);
+        observeRequest({ kind: 'image', stream: false, startedAt, queueMs, upstreamMs, status: 200, keyId });
+      } catch (error) {
+        observeRequest({
+          kind: 'image',
+          stream: false,
+          startedAt,
+          queueMs: null,
+          upstreamMs: null,
+          status: statusOf(error),
+          errorCode: error.code,
+          keyId,
+        });
+        if (!res.headersSent) sendError(res, error);
+      } finally {
+        res.removeListener('close', onClose);
+      }
+    }),
+  );
+
+  /**
+   * 图片模型走 /v1/chat/completions：
+   * `model: "gpt-image-2"` 时把最后一条 user 消息当 prompt，出图后按 chat 形状返回
+   * （content 里给 markdown 图片，另附 `images` 数组），方便只支持 chat 的客户端调用。
+   */
+  async function chatWithImageModel(req, res, {
+    startedAt,
+    prompt,
+    model,
+    keyId,
+    id,
+    created,
+    ratio,
+    count,
+    references,
+  }) {
+    const clientGone = new AbortController();
+    const onClose = () => {
+      if (!res.writableEnded) clientGone.abort();
+    };
+    res.on('close', onClose);
+    try {
+      breaker.allow();
+    } catch (error) {
+      res.removeListener('close', onClose);
+      observeRequest({ kind: 'image', stream: true, startedAt, queueMs: 0, upstreamMs: 0, status: 503, errorCode: error.code, keyId });
+      return sendError(res, error);
+    }
+    try {
+      const { saved, text, queueMs, upstreamMs } = await runImage({
+        req,
+        prompt,
+        model,
+        count,
+        ratio,
+        references,
+        keyId,
+        includeBase64: false,
+        signal: clientGone.signal,
+      });
+      const urls = saved.map((item) => publicUrl(req, item.url));
+      const markdown = urls.map((url, index) => `![image ${index + 1}](${url})`).join('\n');
+      res.json({
+        id,
+        object: 'chat.completion',
+        created,
+        model,
+        choices: [
+          {
+            index: 0,
+            message: { role: 'assistant', content: markdown },
+            finish_reason: 'stop',
+          },
+        ],
+        images: saved.map((item, index) => ({
+          index,
+          url: urls[index],
+          file: item.name,
+          mime_type: item.mimeType,
+          bytes: item.bytes,
+        })),
+        ...(text ? { revised_prompt: text } : {}),
+        usage: openai.openAIUsage(prompt, markdown),
+      });
+      observeRequest({ kind: 'image', stream: false, startedAt, queueMs, upstreamMs, status: 200, keyId });
+    } catch (error) {
+      observeRequest({
+        kind: 'image',
+        stream: false,
+        startedAt,
+        queueMs: null,
+        upstreamMs: null,
+        status: statusOf(error),
+        errorCode: error.code,
+        keyId,
+      });
+      if (!res.headersSent) sendError(res, error);
+    } finally {
+      res.removeListener('close', onClose);
+    }
+  }
 
   /* ------------------------------ 图片重试 ------------------------------ */
 
@@ -867,7 +1140,49 @@ function createV1Router(deps) {
   }
 
   router.__persistImages = persistImages;
+  router.__runImage = runImage;
   return router;
 }
 
-module.exports = { createV1Router };
+/**
+ * 公开图片路由：`GET /files/:name` 不带 API Key 也能访问（默认开启）。
+ *
+ * 为什么安全：文件名是 `gen-<时间戳>-<8 位随机 hex>.<扩展名>`，不可枚举；
+ * 且只允许该正则 + basename，杜绝路径穿越。若在配置中心把
+ * `image.publicUrls` 关掉，这里直接 next()，由鉴权后的 /v1 路由兜住。
+ */
+function createPublicFilesRouter(deps = {}) {
+  const express = require('express');
+  const router = express.Router();
+  const { config } = deps;
+  const GENERATED_FILE_RE = /^gen-\d+-[0-9a-f]{8}\.(?:jpg|jpeg|png|webp|gif)$/i;
+
+  router.get('/files/:name', (req, res, next) => {
+    let enabled = true;
+    try {
+      enabled = config.get().imagePublicUrls !== false;
+    } catch (error) {
+      enabled = true;
+    }
+    if (!enabled) return next();
+    const name = req.params.name;
+    if (!GENERATED_FILE_RE.test(name) || name !== path.basename(name)) {
+      return res.status(404).json({
+        error: { message: 'file not found', type: 'invalid_request_error', code: 'ERR_NOT_FOUND' },
+      });
+    }
+    res.set('Cache-Control', 'public, max-age=31536000, immutable');
+    res.set('X-Content-Type-Options', 'nosniff');
+    return res.sendFile(name, { root: config.get().outputDir, dotfiles: 'deny' }, (error) => {
+      if (error && !res.headersSent) {
+        res.status(404).json({
+          error: { message: 'file not found', type: 'invalid_request_error', code: 'ERR_NOT_FOUND' },
+        });
+      }
+    });
+  });
+
+  return router;
+}
+
+module.exports = { createV1Router, createPublicFilesRouter };

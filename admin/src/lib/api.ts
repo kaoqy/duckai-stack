@@ -174,6 +174,8 @@ export interface SettingItem {
   values?: string[];
   /** 新接口的枚举值别名，与 values 二选一 */
   enumValues?: string[] | null;
+  /** 一行说明（新接口提供）：这条配置在做什么 / 改动的影响 */
+  hint?: string | null;
 }
 
 export interface SettingsResponse {
@@ -213,7 +215,16 @@ export interface SystemInfo {
     writable?: boolean;
     migrations?: number;
   };
-  output?: { files?: number; bytes?: number };
+  output?: {
+    files?: number;
+    bytes?: number;
+    retention?: {
+      days?: number;
+      maxFiles?: number;
+      sweepMs?: number;
+      publicUrls?: boolean;
+    };
+  };
   memory?: { rssBytes?: number; heapUsedBytes?: number };
   upstream?: {
     mode?: 'socks' | 'croxy' | string;
@@ -225,6 +236,34 @@ export interface SystemInfo {
     total?: number;
     legacy?: { present?: boolean; source?: string; preview?: string };
   };
+}
+
+export interface ModelInfo {
+  id: string;
+  name?: string;
+  kind?: 'chat' | 'image' | string;
+  provider?: string;
+  imageGeneration?: boolean;
+  webSearch?: boolean;
+  sizes?: string[] | null;
+  aspectRatios?: string[] | null;
+  maxImages?: number;
+  supportsEdits?: boolean;
+  description?: string | null;
+}
+
+export interface RetentionSummary {
+  outputDir?: string;
+  days?: number;
+  maxFiles?: number;
+  scanned?: number;
+  deletedByAge?: number;
+  deletedByCount?: number;
+  bytesFreed?: number;
+  errors?: number;
+  durationMs?: number;
+  skipped?: string;
+  error?: string;
 }
 
 export interface SelfCheckItem {
@@ -539,7 +578,15 @@ export const api = {
 
   system: (signal?: AbortSignal) => request<SystemInfo>('/system', { signal }),
 
+  /** 模型清单（含 kind 与图片模型元数据），用于画廊筛选等 */
+  models: (signal?: AbortSignal) =>
+    request<{ ok: boolean; default: string; models: ModelInfo[] }>('/models', { signal }),
+
   selfcheck: () => request<SelfCheckResult>('/system/selfcheck', { method: 'POST' }),
+
+  /** 手动触发一轮图片留存清理 */
+  retentionSweep: () =>
+    request<{ ok: boolean; summary: RetentionSummary }>('/system/retention/sweep', { method: 'POST' }),
 
   legacyKey: (signal?: AbortSignal) => request<LegacyKey>('/keys/legacy', { signal }),
 

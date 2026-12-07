@@ -1,6 +1,6 @@
 {
   "name": "duckai-admin",
-  "version": "0.2.0",
+  "version": "0.1.0",
   "private": true,
   "description": "duckai-stack 管理后台前端（React 19 + TS + Tailwind + webpack 5）",
   "scripts": {

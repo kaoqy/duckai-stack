@@ -7,12 +7,13 @@ module.exports = {
   theme: {
     extend: {
       colors: {
-        // --- 设计系统 §3.1 ---
-        bg: '#0B0F14',
-        surface: '#111820',
-        'surface-2': '#0E151D',
-        'surface-3': '#17212C',
-        line: 'rgba(255,255,255,0.06)',
+        // --- 设计系统：4 层背景，每层只靠 1–3% 微明度递进（禁 #000、禁黑框）---
+        bg: '#0B0F14',          // L0 页面底
+        surface: '#0E1319',     // L1 卡片
+        'surface-2': '#111820',  // L2 浮起
+        'surface-3': '#141C24',  // L3 抽屉/弹层
+        overlay: '#101820',
+        line: 'rgba(255,255,255,0.07)',
         'line-strong': 'rgba(255,255,255,0.12)',
         fg: '#E8EEF4',
         muted: '#9AA7B4',
@@ -54,10 +55,20 @@ module.exports = {
         xl: '12px',
         '2xl': '16px',
       },
+      // 暗色字重整体降 40（700→420 / 600→360 / 500→300 / 400→260）
+      fontWeight: {
+        normal: '260',
+        medium: '300',
+        semibold: '360',
+        bold: '420',
+      },
       boxShadow: {
-        card: '0 1px 0 rgba(255,255,255,0.03) inset, 0 10px 30px -18px rgba(0,0,0,0.9)',
-        pop: '0 16px 48px -12px rgba(0,0,0,0.75), 0 0 0 1px rgba(255,255,255,0.06)',
+        card: '0 1px 0 rgba(255,255,255,0.035) inset, 0 10px 30px -18px rgba(6,10,14,0.85)',
+        pop: '0 16px 48px -12px rgba(6,10,14,0.7), 0 0 0 1px rgba(255,255,255,0.07)',
         ring: '0 0 0 1px rgba(34,211,165,0.35)',
+        // 输入框聚焦：内环 + 外发光的"双环"，不用描边
+        focus: 'inset 0 0 0 1px rgba(34,211,165,0.45), 0 0 0 3px rgba(34,211,165,0.14)',
+        'focus-idle': 'inset 0 0 0 1px rgba(255,255,255,0.07)',
       },
       transitionDuration: {
         DEFAULT: '160ms',
@@ -68,6 +79,10 @@ module.exports = {
       transitionTimingFunction: {
         DEFAULT: 'cubic-bezier(0.16, 1, 0.3, 1)',
         out: 'ease-out',
+        // 零回弹（拖拽/抽屉）：松手即停，不过冲
+        spring: 'cubic-bezier(0.22, 0.61, 0.36, 1)',
+        // 微弹（点赞）：轻微过冲
+        pop: 'cubic-bezier(0.34, 0.56, 0.55, 1.18)',
       },
       keyframes: {
         shake: {

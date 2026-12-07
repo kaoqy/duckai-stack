@@ -39,8 +39,8 @@ export function Slider({
       </SliderPrimitive.Track>
       <SliderPrimitive.Thumb
         className={cn(
-          'block h-4 w-4 rounded-full border border-black/30 bg-white shadow-[0_2px_8px_rgba(0,0,0,0.45)] transition-transform duration-150 ease-out',
-          'hover:scale-110 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent/75 active:scale-95',
+          'block h-4 w-4 rounded-full border border-white/20 bg-white shadow-[0_2px_8px_rgba(6,10,14,0.5)] transition-transform duration-150 ease-out',
+          'hover:scale-110 focus-visible:shadow-focus active:scale-95',
         )}
       />
     </SliderPrimitive.Root>

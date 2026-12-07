@@ -1,6 +1,6 @@
 {
   "name": "duckai-croxy",
-  "version": "0.2.0",
+  "version": "0.1.0",
   "description": "croxy proxy provider and croxy web session pool used by duckai-stack",
   "main": "index.js",
   "type": "commonjs",

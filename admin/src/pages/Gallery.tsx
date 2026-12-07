@@ -5,6 +5,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Download,
+  Heart,
   Image as ImageIcon,
   Search,
   Trash2,
@@ -21,6 +22,7 @@ import { Card } from '@/components/ui/Surface';
 import { Button } from '@/components/ui/Button';
 import { EmptyState, ErrorState, Skeleton } from '@/components/ui/Feedback';
 import { Input, Select } from '@/components/ui/Field';
+import { CopyButton } from '@/components/ui/CopyButton';
 import { Segmented } from '@/components/ui/Segmented';
 
 const RANGES = [
@@ -120,6 +122,8 @@ function Lightbox({
   onClose,
   onDeleted,
   keys,
+  liked,
+  onToggleLike,
 }: {
   items: ImageAsset[];
   index: number | null;
@@ -127,11 +131,14 @@ function Lightbox({
   onClose: () => void;
   onDeleted: (id: string) => void;
   keys: AdminKey[];
+  liked: Set<string>;
+  onToggleLike: (id: string) => void;
 }) {
   const toast = useToast();
   const current = index !== null ? items[index] : null;
   const [confirming, setConfirming] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const toggleLike = onToggleLike;
 
   useEffect(() => {
     setConfirming(false);
@@ -190,7 +197,7 @@ function Lightbox({
   return (
     <DialogPrimitive.Root open={index !== null} onOpenChange={(open) => !open && onClose()}>
       <DialogPrimitive.Portal>
-        <DialogPrimitive.Overlay className="fixed inset-0 z-[78] bg-black/85 backdrop-blur-[2px] data-[state=open]:animate-fade-in" />
+        <DialogPrimitive.Overlay className="fixed inset-0 z-[78] bg-bg/90 backdrop-blur-[2px] data-[state=open]:animate-fade-in" />
         <DialogPrimitive.Content
           className="fixed inset-0 z-[79] flex flex-col focus:outline-none"
           onOpenAutoFocus={(e) => e.preventDefault()}
@@ -216,14 +223,38 @@ function Lightbox({
             </div>
             <div className="flex shrink-0 items-center gap-1.5">
               {current ? (
-                <a
-                  href={api.imageRawUrl(current.id)}
-                  download={current.file}
-                  className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-line bg-white/[0.04] px-2.5 text-[12px] text-muted transition-colors hover:bg-white/[0.08] hover:text-fg"
-                >
-                  <Download className="h-3.5 w-3.5" aria-hidden />
-                  下载
-                </a>
+                <>
+                  <button
+                    type="button"
+                    aria-pressed={liked.has(current.id)}
+                    aria-label={liked.has(current.id) ? '取消喜欢' : '喜欢'}
+                    onClick={() => toggleLike(current.id)}
+                    className={cn(
+                      'flex h-8 w-8 items-center justify-center rounded-lg border border-line bg-white/[0.04] text-muted transition-[transform,background-color,color] duration-120 ease-pop hover:bg-white/[0.08]',
+                      liked.has(current.id) && 'border-accent/30 text-accent',
+                    )}
+                  >
+                    <Heart
+                      className={cn('h-3.5 w-3.5 transition-transform duration-120 ease-pop', liked.has(current.id) && 'scale-110')}
+                      fill={liked.has(current.id) ? 'currentColor' : 'none'}
+                      aria-hidden
+                    />
+                  </button>
+                  <CopyButton
+                    text={`${window.location.origin}/files/${current.file}`}
+                    label="复制链接"
+                    copiedLabel="已复制"
+                    ariaLabel="复制公开图片链接"
+                  />
+                  <a
+                    href={api.imageRawUrl(current.id)}
+                    download={current.file}
+                    className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-line bg-white/[0.04] px-2.5 text-[12px] text-muted transition-colors hover:bg-white/[0.08] hover:text-fg"
+                  >
+                    <Download className="h-3.5 w-3.5" aria-hidden />
+                    下载
+                  </a>
+                </>
               ) : null}
               <button
                 type="button"
@@ -242,7 +273,7 @@ function Lightbox({
               onClick={() => go(-1)}
               disabled={index === 0 || index === null}
               aria-label="上一张"
-              className="absolute left-3 top-1/2 z-10 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border border-white/15 bg-black/50 text-white/80 backdrop-blur transition-colors hover:bg-black/70 hover:text-white disabled:opacity-30"
+              className="absolute left-3 top-1/2 z-10 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border border-white/15 bg-surface/70 text-white/80 backdrop-blur-xl transition-colors hover:bg-surface-3/90 hover:text-white disabled:opacity-30"
             >
               <ChevronLeft className="h-5 w-5" />
             </button>
@@ -258,7 +289,7 @@ function Lightbox({
               onClick={() => go(1)}
               disabled={index === null || index >= items.length - 1}
               aria-label="下一张"
-              className="absolute right-3 top-1/2 z-10 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border border-white/15 bg-black/50 text-white/80 backdrop-blur transition-colors hover:bg-black/70 hover:text-white disabled:opacity-30"
+              className="absolute right-3 top-1/2 z-10 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border border-white/15 bg-surface/70 text-white/80 backdrop-blur-xl transition-colors hover:bg-surface-3/90 hover:text-white disabled:opacity-30"
             >
               <ChevronRight className="h-5 w-5" />
             </button>
@@ -316,6 +347,28 @@ export default function GalleryPage() {
   const [keyId, setKeyId] = useState('');
   const [query, setQuery] = useState('');
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
+  // 点赞：UI-only（localStorage），380/18 微弹；不落库、不影响服务端数据
+  const [liked, setLiked] = useState<Set<string>>(() => {
+    try {
+      const raw = window.localStorage.getItem('duckai.liked');
+      return new Set<string>(raw ? (JSON.parse(raw) as string[]) : []);
+    } catch {
+      return new Set<string>();
+    }
+  });
+  const toggleLike = (id: string) => {
+    setLiked((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      try {
+        window.localStorage.setItem('duckai.liked', JSON.stringify([...next]));
+      } catch {
+        /* 隐私模式忽略 */
+      }
+      return next;
+    });
+  };
   const [extra, setExtra] = useState<ImageAsset[]>([]);
   const [loadingMore, setLoadingMore] = useState(false);
 
@@ -338,10 +391,15 @@ export default function GalleryPage() {
     return list.filter((i) => i.prompt?.toLowerCase().includes(q) || i.model?.toLowerCase().includes(q));
   }, [images.data, extra, debouncedQuery]);
 
+  // 模型筛选：合并「库里已有的模型」与「服务端声明的模型」，
+  // 这样 gpt-image-2 这类图片模型即使还没有历史图片也能出现在筛选里。
+  const modelsQuery = useAsync(() => api.models(), []);
   const models = useMemo(() => {
-    const all = (images.data?.items ?? []).map((i) => i.model).filter(Boolean);
-    return Array.from(new Set(all)).sort();
-  }, [images.data]);
+    const used = (images.data?.items ?? []).map((i) => i.model).filter(Boolean) as string[];
+    const declared = (modelsQuery.data?.models ?? []).map((m) => m.id).filter(Boolean);
+    const imageModels = (modelsQuery.data?.models ?? []).filter((m) => m.kind === 'image').map((m) => m.id);
+    return Array.from(new Set([...imageModels, ...declared, ...used])).sort();
+  }, [images.data, modelsQuery.data]);
 
   const total = images.data?.total ?? items.length;
 
@@ -524,7 +582,7 @@ export default function GalleryPage() {
                       <span className="shrink-0 text-[10px] text-white/60">{formatRelative(img.created_at)}</span>
                     </div>
                   </div>
-                  <span className="pointer-events-none absolute left-2 top-2 flex items-center gap-1 rounded-md border border-white/15 bg-black/55 px-1.5 py-0.5 text-[10px] text-white/80 opacity-0 backdrop-blur transition-opacity group-hover:opacity-100">
+                  <span className="pointer-events-none absolute left-2 top-2 flex items-center gap-1 rounded-md border border-white/15 bg-bg/70 px-1.5 py-0.5 text-[10px] text-white/80 opacity-0 backdrop-blur transition-opacity group-hover:opacity-100">
                     <ZoomIn className="h-3 w-3" aria-hidden />
                     {img.width}×{img.height}
                   </span>
@@ -550,6 +608,8 @@ export default function GalleryPage() {
         onIndexChange={setLightboxIndex}
         onClose={() => setLightboxIndex(null)}
         onDeleted={onDeleted}
+        liked={liked}
+        onToggleLike={toggleLike}
       />
 
       <p className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-faint">
