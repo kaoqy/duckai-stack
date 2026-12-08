@@ -314,6 +314,34 @@ function createSystemRoutes(ctx) {
     }),
   );
 
+  /** 模型清单（后台用 /models 需要 API Key，这里给 cookie 会话一个出口）。 */
+  router.get(
+    '/models',
+    wrap((req, res) => {
+      const { MODELS } = require('../../models');
+      const items = MODELS.map((model) => ({
+        id: model.id,
+        name: model.name,
+        kind: model.kind || 'chat',
+        provider: model.provider,
+        imageGeneration: !!model.imageGeneration,
+        webSearch: !!model.webSearch,
+        reasoningEfforts: model.reasoningEfforts || [],
+        ...(model.kind === 'image'
+          ? {
+              sizes: model.sizes || null,
+              aspectRatios: model.aspectRatios || null,
+              maxImages: model.maxImages || 1,
+              supportsEdits: !!model.supportsEdits,
+              description: model.description || null,
+              endpoints: ['/v1/images/generations', '/v1/images/edits', '/v1/chat/completions'],
+            }
+          : {}),
+      }));
+      res.json({ items, default: config.value('upstream.defaultModel') });
+    }),
+  );
+
   /* ---------------------- 内置兼容密钥（旧版 API_KEY） ---------------------- */
 
   router.get(

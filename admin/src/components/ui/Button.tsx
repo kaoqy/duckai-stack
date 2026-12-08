@@ -7,10 +7,10 @@ export type ButtonSize = 'sm' | 'md' | 'lg' | 'icon';
 
 const VARIANT: Record<ButtonVariant, string> = {
   primary:
-    'bg-accent text-accent-fg shadow-[0_0_0_1px_rgba(34,211,165,0.28),0_10px_28px_-16px_rgba(34,211,165,0.65)] hover:bg-[#2EE0B3] active:bg-[#1FC395]',
+    'bg-gradient-to-b from-[#3BE7B8] to-[#1FC99B] text-[#04140F] shadow-[inset_0_1px_0_rgba(255,255,255,0.45),0_1px_2px_rgba(4,20,15,0.5),0_12px_30px_-16px_rgba(34,211,165,0.55)] hover:from-[#4BEDC0] hover:to-[#25D3A4] hover:shadow-[inset_0_1px_0_rgba(255,255,255,0.5),0_14px_34px_-16px_rgba(34,211,165,0.65)]',
   secondary:
-    'border border-line bg-white/[0.04] text-fg hover:border-line-strong hover:bg-white/[0.07]',
-  ghost: 'text-muted hover:bg-white/[0.05] hover:text-fg',
+    'border border-white/[0.09] bg-white/[0.045] text-fg shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] hover:border-white/[0.16] hover:bg-white/[0.075]',
+  ghost: 'text-muted hover:bg-white/[0.06] hover:text-fg',
   outline: 'border border-line-strong text-fg hover:bg-white/[0.05]',
   danger:
     'border border-danger/30 bg-danger/10 text-danger hover:border-danger/50 hover:bg-danger/15',
@@ -18,8 +18,8 @@ const VARIANT: Record<ButtonVariant, string> = {
 
 const SIZE: Record<ButtonSize, string> = {
   sm: 'h-8 gap-1.5 rounded-lg px-2.5 text-[12.5px]',
-  md: 'h-9 gap-2 rounded-xl px-3.5 text-[13px]',
-  lg: 'h-10 gap-2 rounded-xl px-4 text-sm',
+  md: 'h-9 gap-2 rounded-[10px] px-3.5 text-[13px]',
+  lg: 'h-10 gap-2 rounded-xl px-4 text-[13.5px]',
   icon: 'h-9 w-9 rounded-xl',
 };
 

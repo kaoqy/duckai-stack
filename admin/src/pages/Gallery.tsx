@@ -14,7 +14,7 @@ import {
 } from 'lucide-react';
 import { api, errorMessage, type AdminKey, type ImageAsset } from '@/lib/api';
 import { cn } from '@/lib/cn';
-import { formatDateTime, formatRelative } from '@/lib/format';
+import { formatDateTime, formatRelative, shortId } from '@/lib/format';
 import { useAsync, useDebouncedValue } from '@/lib/hooks';
 import { useToast } from '@/lib/toast';
 import { PageHeader } from '@/components/layout/PageHeader';
@@ -171,7 +171,7 @@ function Lightbox({
 
   const keyName = useMemo(() => {
     if (!current?.key_id) return null;
-    return keys.find((k) => k.id === current.key_id)?.name ?? current.key_id.slice(0, 8);
+    return keys.find((k) => String(k.id) === String(current.key_id))?.name ?? shortId(current.key_id);
   }, [current, keys]);
 
   const remove = async () => {
@@ -396,8 +396,8 @@ export default function GalleryPage() {
   const modelsQuery = useAsync(() => api.models(), []);
   const models = useMemo(() => {
     const used = (images.data?.items ?? []).map((i) => i.model).filter(Boolean) as string[];
-    const declared = (modelsQuery.data?.models ?? []).map((m) => m.id).filter(Boolean);
-    const imageModels = (modelsQuery.data?.models ?? []).filter((m) => m.kind === 'image').map((m) => m.id);
+    const declared = (modelsQuery.data?.items ?? []).map((m) => m.id).filter(Boolean);
+    const imageModels = (modelsQuery.data?.items ?? []).filter((m) => m.kind === 'image').map((m) => m.id);
     return Array.from(new Set([...imageModels, ...declared, ...used])).sort();
   }, [images.data, modelsQuery.data]);
 

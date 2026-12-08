@@ -40,7 +40,8 @@ export function Shell() {
   useHotkey({ key: 'k', meta: true }, () => setPaletteOpen(true));
 
   return (
-    <div className="min-h-dvh bg-bg">
+    <div className="relative min-h-dvh bg-bg">
+      {/* 顶部一条极细的强调线：克制的层次提示，避免大面积光晕 */}
       <a
         href="#main"
         className="sr-only rounded-lg bg-accent px-3 py-2 text-sm font-medium text-accent-fg focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[100]"
@@ -49,11 +50,11 @@ export function Shell() {
       </a>
 
       <Sidebar />
-      <div className="min-h-dvh md:pl-[72px] xl:pl-[248px]">
+      <div className="min-h-dvh md:pl-[72px] xl:pl-[264px]">
         <Topbar onOpenSearch={() => setPaletteOpen(true)} />
         <main
           id="main"
-          className="mx-auto w-full max-w-[1560px] px-4 pb-[calc(env(safe-area-inset-bottom)+88px)] pt-5 md:px-6 md:pb-10 xl:px-8"
+          className="relative z-10 mx-auto w-full max-w-[1560px] px-4 pb-[calc(env(safe-area-inset-bottom)+88px)] pt-6 md:px-7 md:pb-12 md:pt-7 xl:px-10"
         >
           <Suspense fallback={<PageSkeleton />}>
             <Outlet />

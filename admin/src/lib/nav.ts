@@ -9,6 +9,12 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 
+export interface NavGroup {
+  id: string;
+  label: string;
+  items: NavItem[];
+}
+
 export interface NavItem {
   to: string;
   label: string;
@@ -26,6 +32,25 @@ export const NAV_ITEMS: NavItem[] = [
   { to: '/logs', label: '日志', icon: ScrollText },
   { to: '/settings', label: '配置中心', icon: SlidersHorizontal },
   { to: '/system', label: '系统', icon: Cpu },
+];
+
+/** 侧栏分组：让导航有层次，而不是一串平铺的入口。 */
+export const NAV_GROUPS: NavGroup[] = [
+  {
+    id: 'monitor',
+    label: '监控',
+    items: NAV_ITEMS.filter((item) => ['/', '/logs'].includes(item.to)),
+  },
+  {
+    id: 'resource',
+    label: '资源',
+    items: NAV_ITEMS.filter((item) => ['/keys', '/gallery', '/proxies'].includes(item.to)),
+  },
+  {
+    id: 'config',
+    label: '配置',
+    items: NAV_ITEMS.filter((item) => ['/settings', '/system'].includes(item.to)),
+  },
 ];
 
 /** 当前路径 → 页面标题（顶栏与文档标题）。 */

@@ -83,13 +83,19 @@ export default function LoginPage() {
   return (
     <div className="relative flex min-h-dvh flex-col items-center justify-center overflow-hidden bg-bg px-4 py-10">
       <div className="pointer-events-none absolute inset-0 bg-halo" aria-hidden />
-      <div className="pointer-events-none absolute inset-0 bg-grid-lines" aria-hidden />
-      <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-accent/30 to-transparent" aria-hidden />
+      <div className="pointer-events-none absolute inset-0 bg-grid-lines opacity-80" aria-hidden />
+      <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-accent/40 to-transparent" aria-hidden />
+      {/* 底部反光：让居中的卡片"浮"在深色背景上 */}
+      <div
+        className="pointer-events-none absolute inset-x-0 bottom-0 h-[46%]"
+        aria-hidden
+        style={{ background: 'radial-gradient(60% 100% at 50% 100%, rgba(34,211,165,0.06), rgba(34,211,165,0) 70%)' }}
+      />
 
       <div className="relative w-full max-w-[404px] animate-fade-up">
         <div className="mb-7 flex flex-col items-center text-center">
           <Logo />
-          <h1 className="mt-6 text-[22px] font-semibold tracking-[-0.01em] text-fg">登录管理后台</h1>
+          <h1 className="mt-6 text-[24px] font-semibold tracking-[-0.022em] text-fg">登录管理后台</h1>
           <p className="mt-1.5 text-[12.5px] leading-5 text-muted">
             使用管理员账号访问控制台
           </p>
@@ -97,7 +103,7 @@ export default function LoginPage() {
 
         <div
           className={cn(
-            'card border-line bg-surface/85 p-6 shadow-pop backdrop-blur-xl sm:p-7',
+            'card border-white/[0.08] bg-[rgb(16_22_29/0.86)] p-6 shadow-[inset_0_1px_0_rgba(255,255,255,0.07),0_40px_90px_-50px_rgba(3,7,11,0.95)] backdrop-blur-2xl sm:p-7',
             shaking && 'animate-shake',
           )}
         >

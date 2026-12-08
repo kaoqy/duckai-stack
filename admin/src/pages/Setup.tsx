@@ -113,6 +113,11 @@ export default function SetupPage() {
   return (
     <div className="relative flex min-h-dvh flex-col items-center justify-center overflow-hidden bg-bg px-4 py-10">
       <div className="pointer-events-none absolute inset-0 bg-halo" aria-hidden />
+      <div
+        className="pointer-events-none absolute inset-x-0 bottom-0 h-[46%]"
+        aria-hidden
+        style={{ background: 'radial-gradient(60% 100% at 50% 100%, rgba(34,211,165,0.055), rgba(34,211,165,0) 70%)' }}
+      />
       <div className="pointer-events-none absolute inset-0 bg-grid-lines" aria-hidden />
 
       <div className="relative w-full max-w-[560px] animate-fade-up">

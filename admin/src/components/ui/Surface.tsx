@@ -48,7 +48,7 @@ export function CardContent({ children, className }: { children: ReactNode; clas
 type BadgeTone = 'neutral' | 'success' | 'warn' | 'danger' | 'info';
 
 const TONE: Record<BadgeTone, string> = {
-  neutral: 'border-line bg-white/[0.05] text-muted',
+  neutral: 'border-white/[0.08] bg-white/[0.05] text-muted',
   success: 'border-accent/25 bg-accent-100 text-accent',
   warn: 'border-warn/25 bg-warn-soft text-warn',
   danger: 'border-danger/25 bg-danger-soft text-danger',

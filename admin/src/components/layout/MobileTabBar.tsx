@@ -33,7 +33,7 @@ export function MobileTabBar() {
     <>
       <nav
         aria-label="底部导航"
-        className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface/90 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl md:hidden"
+        className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-[#0A0E13]/97 pb-[env(safe-area-inset-bottom)] md:hidden"
       >
         <div className="grid grid-cols-5">
           {PRIMARY.map((item) => (

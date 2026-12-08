@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowRight,
@@ -85,8 +85,6 @@ export function QuickStartCard({
   onDismiss: () => void;
 }) {
   const [open, setOpen] = useState(true);
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
 
   const done = state.items.filter((item) => item.done).length;
   const total = state.items.length;
@@ -95,7 +93,7 @@ export function QuickStartCard({
   const snippet = [...state.items].reverse().find((item) => item.snippet)?.snippet;
 
   return (
-    <Card className={cn('mb-4 overflow-hidden', mounted && 'animate-fade-up')}>
+    <Card className="mb-4 overflow-hidden">
       <div className="flex items-start gap-3 px-5 pt-5">
         <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-accent/25 bg-accent-100">
           <Rocket className="h-4 w-4 text-accent" aria-hidden />

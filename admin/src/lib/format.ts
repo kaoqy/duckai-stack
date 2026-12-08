@@ -139,3 +139,11 @@ export function debounce<T extends (...args: never[]) => void>(fn: T, wait = 300
   };
   return wrapped;
 }
+
+/** 统一把 id（数字或字符串）压成短标签；null/undefined/对象都不会抛错。 */
+export function shortId(value: unknown, length = 8): string {
+  if (value === null || value === undefined || value === '') return '—';
+  const text = typeof value === 'number' ? String(value) : typeof value === 'string' ? value : '';
+  if (!text) return '—';
+  return text.length > length ? text.slice(0, length) : text;
+}

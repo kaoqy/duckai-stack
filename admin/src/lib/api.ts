@@ -53,8 +53,8 @@ export interface ImageAsset {
   model: string;
   width: number;
   height: number;
-  key_id: string | null;
-  proxy_id: string | null;
+  key_id: string | number | null;
+  proxy_id: string | number | null;
   created_at: number;
 }
 
@@ -134,9 +134,9 @@ export interface RequestRow {
   queue_ms: number;
   upstream_ms: number;
   total_ms: number;
-  key_id: string | null;
+  key_id: string | number | null;
   key_name: string | null;
-  proxy_id: string | null;
+  proxy_id: string | number | null;
   error_code: string | null;
 }
 
@@ -475,7 +475,7 @@ export const api = {
     params: {
       limit?: number;
       offset?: number;
-      key_id?: string;
+      key_id?: string | number;
       model?: string;
       from?: number;
       to?: number;
@@ -580,7 +580,7 @@ export const api = {
 
   /** 模型清单（含 kind 与图片模型元数据），用于画廊筛选等 */
   models: (signal?: AbortSignal) =>
-    request<{ ok: boolean; default: string; models: ModelInfo[] }>('/models', { signal }),
+    request<{ items: ModelInfo[]; default: string }>('/models', { signal }),
 
   selfcheck: () => request<SelfCheckResult>('/system/selfcheck', { method: 'POST' }),
 

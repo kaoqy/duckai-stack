@@ -22,7 +22,7 @@ import {
 } from 'recharts';
 import { api, type RequestRow, type SeriesPoint, type Stats, type UpstreamStat } from '@/lib/api';
 import { cn } from '@/lib/cn';
-import { formatCompact, formatMs, formatNumber, formatPercent, formatTime, toPercent } from '@/lib/format';
+import { formatCompact, formatMs, formatNumber, formatPercent, formatTime, toPercent, shortId } from '@/lib/format';
 import { useAsync } from '@/lib/hooks';
 import { useToast } from '@/lib/toast';
 import { isOnboardingDismissed, setOnboardingDismissed } from '@/lib/onboarding';
@@ -83,15 +83,17 @@ function MetricCard({
   children?: ReactNode;
 }) {
   return (
-    <Card className="relative overflow-hidden p-5">
-      <div className="flex items-start justify-between gap-3">
-        <p className="text-[12px] font-medium text-muted">{label}</p>
-        <span className="flex h-7 w-7 items-center justify-center rounded-lg border border-line bg-white/[0.03] text-faint">
+    <Card className="card-lift group relative overflow-hidden p-5">
+      {/* 顶部一条极细的强调线：比满屏光晕克制，也不产生色块 */}
+      <span className="absolute inset-x-0 top-0 h-px accent-rule opacity-45" aria-hidden />
+      <div className="relative flex items-start justify-between gap-3">
+        <p className="label-caps">{label}</p>
+        <span className="flex h-7 w-7 items-center justify-center rounded-lg border border-white/[0.08] bg-white/[0.045] text-faint transition-colors group-hover:text-accent">
           <Icon className="h-[15px] w-[15px]" strokeWidth={1.8} />
         </span>
       </div>
-      <p className="nums mt-3 text-[26px] font-semibold leading-8 tracking-[-0.02em] text-fg">{value}</p>
-      <div className="mt-2 flex items-end justify-between gap-3">
+      <p className="num-hero relative mt-3 text-fg">{value}</p>
+      <div className="relative mt-2 flex items-end justify-between gap-3">
         <p className="min-w-0 text-[11.5px] leading-5 text-faint">{hint}</p>
         {spark ? <MiniBars values={spark} tone={sparkTone} /> : null}
       </div>
@@ -340,7 +342,7 @@ function ChartsRow({
                     <stop offset="100%" stopColor="#F87171" stopOpacity={0.01} />
                   </linearGradient>
                 </defs>
-                <CartesianGrid stroke="rgba(255,255,255,0.05)" vertical={false} />
+                <CartesianGrid stroke="rgba(255,255,255,0.045)" vertical={false} strokeDasharray="3 6" />
                 <XAxis
                   dataKey="t"
                   tickFormatter={(v: number) => axisTime(v, window)}
@@ -408,7 +410,7 @@ function ChartsRow({
                     <stop offset="100%" stopColor="#22D3A5" stopOpacity={0.01} />
                   </linearGradient>
                 </defs>
-                <CartesianGrid stroke="rgba(255,255,255,0.05)" vertical={false} />
+                <CartesianGrid stroke="rgba(255,255,255,0.045)" vertical={false} strokeDasharray="3 6" />
                 <XAxis
                   dataKey="t"
                   tickFormatter={(v: number) => axisTime(v, window)}
@@ -553,7 +555,7 @@ function RequestsTable({ items, loading, onSelect }: { items: RequestRow[]; load
                   <span className="nums text-right text-[11.5px] text-faint">{formatMs(row.queue_ms)}</span>
                   <span className="nums text-right text-[11.5px] text-faint">{formatMs(row.upstream_ms)}</span>
                   <span className="truncate text-right text-[11.5px] text-muted">
-                    {row.key_name ?? (row.key_id ? row.key_id.slice(0, 8) : '—')}
+                    {row.key_name ?? shortId(row.key_id)}
                   </span>
                 </button>
               );
@@ -858,7 +860,7 @@ export default function DashboardPage() {
               ['排队耗时', formatMs(selected.queue_ms)],
               ['上游耗时', formatMs(selected.upstream_ms)],
               ['总耗时', formatMs(selected.total_ms)],
-              ['密钥', selected.key_name ?? selected.key_id ?? '—'],
+              ['密钥', selected.key_name ?? shortId(selected.key_id)],
               ['代理', selected.proxy_id ?? '—'],
               ['错误码', selected.error_code ?? '—'],
             ].map(([label, value]) => (

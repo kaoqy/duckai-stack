@@ -291,6 +291,29 @@ curl -s localhost:8899/v1/chat/completions -H "Authorization: Bearer $KEY" \
 
 ---
 
+## 4.4 稳定性修复与视觉重构（v0.1.0 后续）
+
+### 修掉的崩溃
+
+`总览`/`画廊` 在渲染含 `key_id` 的行时崩溃：
+`e.key_id.slice is not a function`。根因是 `key_id` 在数据库里是**整数**（`api_key.id`），
+前端却按字符串调用 `.slice()`。修复方式：
+
+- 新增 `lib/format.ts → shortId(value)`：数字/字符串/null 都能安全压成短标签；
+- 类型放宽为 `string | number | null`，画廊的 key 过滤改用 `String(a) === String(b)`；
+- 回归用例：向库里注入 `key_id = 1`（number）后刷新总览，表格显示 `1`，不再触发错误边界。
+
+### 视觉重构要点
+
+- **4 层背景 + 细描边**：卡片改为纯色面板（`#0E1319`）+ 1px 内高光 + 白系描边，
+  不再用大面积渐变（避免 WebKit 合成伪影，也更耐看）；
+- 侧栏按 **监控 / 资源 / 配置** 分组，激活项用强调色左侧细线 + 柔和底色；
+- 指标卡：`label-caps` 小标签 + `num-hero` 大数字（tabular-nums）+ 迷你柱状趋势；
+- 按钮：主按钮改为强调色渐变 + 内高光；次级按钮提亮描边；
+- 页面标题统一 `.h-display`（22px / 420 字重 / -0.02em），说明文字限宽 74ch；
+- 顶栏 64px、面包屑胶囊化、搜索框实体化；登录/初始化页加底部反光与更大标题；
+- 入场动画只动 transform（不动 opacity），浏览器后台停帧也不会出现"内容隐形占位"。
+
 ## 5. 管理后台
 
 ### 5.1 技术栈与构建

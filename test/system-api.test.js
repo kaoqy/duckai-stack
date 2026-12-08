@@ -280,3 +280,25 @@ test('后台接口：配置中心 / 系统页 / 自检 / 内置密钥 / 引导',
     assert.equal(viaKey.status, 200);
   });
 });
+
+test('后台模型清单：包含 gpt-image-2 与三接口元数据', async (t) => {
+  const { app, tmp } = makeApp();
+  const server = await listen(app);
+  const base = server.url;
+  t.after(async () => {
+    await server.close();
+    fs.rmSync(tmp, { recursive: true, force: true });
+  });
+  const cookie = await setupAndLogin(base);
+  const { status, body } = await json(`${base}/admin/api/models`, { headers: { cookie } });
+  assert.equal(status, 200);
+  const image = body.items.find((item) => item.id === 'gpt-image-2');
+  assert.ok(image, '模型清单必须包含 gpt-image-2');
+  assert.equal(image.kind, 'image');
+  assert.equal(image.supportsEdits, true);
+  assert.deepEqual(image.endpoints, ['/v1/images/generations', '/v1/images/edits', '/v1/chat/completions']);
+  const chat = body.items.find((item) => item.id === 'gpt-6-luna');
+  assert.equal(chat.kind, 'chat');
+  const anon = await fetch(`${base}/admin/api/models`);
+  assert.equal(anon.status, 401, '未登录不能读后台模型清单');
+});

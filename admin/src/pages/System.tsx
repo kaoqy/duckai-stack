@@ -8,6 +8,7 @@ import {
   Clock,
   Copy,
   Cpu,
+  Layers,
   Database,
   FolderOpen,
   HardDrive,
@@ -156,6 +157,7 @@ export default function SystemPage() {
   const navigate = useNavigate();
   const system = useAsync((signal) => api.system(signal), [], { refreshMs: 30_000 });
   const [checking, setChecking] = useState(false);
+  const models = useAsync((signal) => api.models(signal), []);
   const [sweeping, setSweeping] = useState(false);
   const [sweepResult, setSweepResult] = useState<RetentionSummary | null>(null);
 
@@ -350,6 +352,34 @@ export default function SystemPage() {
                   {data.captcha.error}
                 </p>
               ) : null}
+            </Card>
+
+            <Card className="p-5">
+              <h3 className="mb-2 flex items-center gap-2 text-[13.5px] font-semibold text-fg">
+                <Layers className="h-4 w-4 text-faint" aria-hidden />
+                模型
+                <Badge tone="neutral">{models.data?.items.length ?? 0} 个</Badge>
+              </h3>
+              <div className="space-y-1.5">
+                {[...(models.data?.items ?? [])]
+                  .sort((a, b) => (a.kind === 'image' ? -1 : 0) - (b.kind === 'image' ? -1 : 0))
+                  .map((model) => (
+                  <div key={model.id} className="flex items-center justify-between gap-2">
+                    <span className="mono min-w-0 truncate text-[11.5px] text-muted">{model.id}</span>
+                    {model.kind === 'image' ? (
+                      <Badge tone="success">图片</Badge>
+                    ) : (
+                      <Badge tone="neutral">对话</Badge>
+                    )}
+                  </div>
+                  ))}
+              </div>
+              <p className="mt-2 text-[11px] leading-4 text-faint">
+                图片模型可用三种接口调用：generations / edits / chat.completions
+              </p>
+              <Button size="sm" variant="secondary" className="mt-3 w-full" onClick={() => navigate('/gallery')}>
+                去画廊
+              </Button>
             </Card>
 
             <Card className="p-5">
