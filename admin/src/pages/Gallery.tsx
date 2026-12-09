@@ -10,7 +10,6 @@ import {
   Search,
   Trash2,
   X,
-  ZoomIn,
 } from 'lucide-react';
 import { api, errorMessage, type AdminKey, type ImageAsset } from '@/lib/api';
 import { cn } from '@/lib/cn';
@@ -562,31 +561,28 @@ export default function GalleryPage() {
             {items.map((img, i) => {
               const ratio = img.width && img.height ? img.width / img.height : 1;
               return (
-                <button
-                  key={img.id}
-                  type="button"
-                  onClick={() => setLightboxIndex(i)}
-                  className="group relative mb-3 block w-full break-inside-avoid overflow-hidden rounded-xl border border-line bg-surface text-left transition-[border-color,transform] duration-150 ease-out hover:border-line-strong focus-visible:border-accent/50"
-                  aria-label={`查看图片：${img.prompt || img.file}`}
-                >
-                  <LazyImage
-                    src={api.imageRawUrl(img.id)}
-                    alt={img.prompt || img.file}
-                    ratio={ratio}
-                  />
-                  <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/80 via-black/10 to-transparent opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100" />
-                  <div className="pointer-events-none absolute inset-x-0 bottom-0 translate-y-1 p-2.5 opacity-0 transition-[opacity,transform] duration-150 ease-out group-hover:translate-y-0 group-hover:opacity-100 group-focus-visible:translate-y-0 group-focus-visible:opacity-100">
-                    <p className="line-clamp-2 text-[11px] leading-4 text-white/90">{img.prompt || '（无提示词）'}</p>
-                    <div className="mt-1.5 flex items-center justify-between gap-2">
-                      <span className="mono truncate text-[10px] text-white/60">{img.model}</span>
-                      <span className="shrink-0 text-[10px] text-white/60">{formatRelative(img.created_at)}</span>
-                    </div>
-                  </div>
-                  <span className="pointer-events-none absolute left-2 top-2 flex items-center gap-1 rounded-md border border-white/15 bg-bg/70 px-1.5 py-0.5 text-[10px] text-white/80 opacity-0 backdrop-blur transition-opacity group-hover:opacity-100">
-                    <ZoomIn className="h-3 w-3" aria-hidden />
-                    {img.width}×{img.height}
-                  </span>
-                </button>
+                <figure key={img.id} className="mb-4 break-inside-avoid">
+                  <button
+                    type="button"
+                    onClick={() => setLightboxIndex(i)}
+                    className="group block w-full overflow-hidden rounded-lg bg-surface text-left transition-transform duration-200 ease-out hover:-translate-y-px focus-visible:ring-2 focus-visible:ring-accent/60"
+                    aria-label={`查看图片：${img.prompt || img.file}`}
+                  >
+                    <LazyImage src={api.imageRawUrl(img.id)} alt={img.prompt || img.file} ratio={ratio} />
+                  </button>
+                  <figcaption className="mt-2 flex items-baseline gap-2 text-[11.5px] text-faint">
+                    <time className="nums shrink-0">{formatRelative(img.created_at)}</time>
+                    <span className="mono truncate text-muted">{img.model || '—'}</span>
+                    {img.width && img.height ? (
+                      <span className="nums ml-auto shrink-0">
+                        {img.width}×{img.height}
+                      </span>
+                    ) : null}
+                  </figcaption>
+                  {img.prompt ? (
+                    <p className="mt-0.5 line-clamp-1 text-[12px] leading-5 text-muted">{img.prompt}</p>
+                  ) : null}
+                </figure>
               );
             })}
           </div>
