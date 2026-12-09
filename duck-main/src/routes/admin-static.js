@@ -1,14 +1,17 @@
 'use strict';
 
 /**
- * 管理后台静态托管（需求 §3、§4.1）。
+ * 静态资源与单页应用托管。
  *
- * - `/admin`、`/admin/<任意前端路由>` → 返回 admin/dist/index.html（SPA 回退）。
- * - `/admin/assets/*` → 带 hash 的静态资源，长缓存 + immutable。
- * - `/admin/api/*` 不在这里处理（由 data-auth 的 router 先挂载）。
- * - 构建产物不存在时返回中文提示页（503），而不是让人对着 404 猜。
+ * 站点现在有两个入口，共用同一份构建产物（`admin/dist`）：
+ *   - `GET /`            → 免登录公共画廊（前端路由 `/`）
+ *   - `GET /admin/...`   → 管理后台（前端路由 `/admin/...`，只认 cookie 会话）
  *
- * 安全：静态资源只读，禁止 dotfiles，且限制在 dist 目录内。
+ * 约定：
+ *   - `/assets/*` 长缓存 immutable（文件名带 hash）；
+ *   - `/admin/api/*` 由前面挂载的 API 路由处理，**不会**被这里吞掉；
+ *   - 缺失的静态资源返回 404 纯文本，而不是回退成 index.html（避免白屏难排查）；
+ *   - 构建产物缺失时返回中文提示页（503），提示先构建。
  */
 
 const fs = require('node:fs');
@@ -20,69 +23,72 @@ function placeholderPage(message, detail) {
   return `<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>管理后台未构建</title>
+<title>前端未构建</title>
 <style>
   :root { color-scheme: dark; }
   body { margin:0; min-height:100vh; display:grid; place-items:center;
-    background:#0B0F14; color:#E5E7EB;
-    font:14px/1.7 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC",sans-serif; }
-  .card { max-width:560px; padding:32px; border-radius:16px; background:#111820;
-    border:1px solid rgba(255,255,255,.06); box-shadow:0 20px 60px rgba(0,0,0,.45); }
-  h1 { margin:0 0 12px; font-size:18px; font-weight:600; }
-  p { margin:0 0 8px; color:#9CA3AF; }
-  code { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; color:#22D3A5;
-    background:rgba(34,211,165,.08); padding:2px 6px; border-radius:6px; }
+    background:#0A0C0F; color:#E8EEF4;
+    font:14px/1.7 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif; }
+  .card { max-width:560px; padding:32px; border-radius:16px; background:#11161C;
+    border:1px solid rgba(255,255,255,.08); }
+  h1 { margin:0 0 12px; font-size:18px; font-weight:420; }
+  p { margin:0 0 8px; color:#9AA7B4; }
+  code, pre { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; color:#22D3A5; }
   pre { margin:16px 0 0; padding:12px 14px; border-radius:12px; background:rgba(255,255,255,.03);
-    border:1px solid rgba(255,255,255,.06); overflow:auto; color:#D1D5DB; }
+    border:1px solid rgba(255,255,255,.07); color:#D1D5DB; overflow:auto; }
 </style></head>
 <body><div class="card">
 <h1>${message}</h1>
 <p>${detail}</p>
 <pre>npm --prefix admin install
 npm --prefix admin run build</pre>
-<p style="margin-top:16px">构建产物应位于 <code>admin/dist/index.html</code>。Docker 镜像会在构建阶段自动完成这一步。</p>
+<p style="margin-top:16px">构建产物应位于 <code>admin/dist/index.html</code>。Docker 镜像会在构建阶段完成这一步。</p>
 </div></body></html>`;
 }
 
-function createAdminStatic() {
+function distDir() {
+  return require('../config').get().adminDistDir;
+}
+
+function indexFile() {
+  return path.join(distDir(), 'index.html');
+}
+
+function serveIndex(res) {
+  const file = indexFile();
+  if (!fs.existsSync(file)) {
+    res
+      .status(503)
+      .set('Cache-Control', 'no-store')
+      .type('html')
+      .send(
+        placeholderPage(
+          '前端静态文件缺失',
+          '服务已启动，但没有找到前端构建产物；请先构建，或改用 Docker 镜像（镜像内已构建）。',
+        ),
+      );
+    return;
+  }
+  res.set('Cache-Control', 'no-cache');
+  res.sendFile(file);
+}
+
+const ASSET_LIKE = /^\/assets\//i;
+const FILE_LIKE = /\.(?:js|mjs|css|map|json|txt|png|jpe?g|gif|webp|svg|ico|woff2?|ttf)$/i;
+
+/**
+ * 静态资源：`/assets/*` → `admin/dist/assets/*`。
+ * 挂在 SPA 之前，且对缺失资源直接 404（不 fallthrough 到 index）。
+ */
+function createStaticAssets() {
   const router = express.Router();
-
-  function distDir() {
-    return require('../config').get().adminDistDir;
-  }
-
-  function indexPath() {
-    return path.join(distDir(), 'index.html');
-  }
-
-  function serveIndex(res) {
-    const file = indexPath();
-    if (!fs.existsSync(file)) {
-      res
-        .status(503)
-        .set('Cache-Control', 'no-store')
-        .type('html')
-        .send(
-          placeholderPage(
-            '管理后台静态文件缺失',
-            '当前服务已启动，但没有找到前端构建产物；请先构建，或改用 Docker 镜像（镜像内已构建）。',
-          ),
-        );
-      return;
-    }
-    res.set('Cache-Control', 'no-cache');
-    res.sendFile(file);
-  }
-
-  // 静态资源（带 hash，可长缓存）
   router.use(
     '/assets',
     express.static(path.join(distDir(), 'assets'), {
       index: false,
       dotfiles: 'deny',
-      fallthrough: true,
-      // 关闭"目录补斜杠"的 301：/admin 要直接出页面，不要跳 /admin/
       redirect: false,
+      fallthrough: true,
       immutable: true,
       maxAge: '365d',
       setHeaders(res) {
@@ -90,43 +96,53 @@ function createAdminStatic() {
       },
     }),
   );
-
-  // 其余静态文件（favicon、robots 等，可能存在也可能不存在）
-  router.use(
-    '/',
-    express.static(distDir(), {
-      index: false,
-      dotfiles: 'deny',
-      fallthrough: true,
-      redirect: false,
-      maxAge: '1h',
-    }),
-  );
-
-  // SPA 回退：所有非 /admin/api 的 GET 返回 index.html，
-  // 但"看起来像静态资源"的路径必须 404 —— 否则浏览器会把 HTML 当 JS 解析，
-  // 页面白屏且很难排查（这正是集成时踩到的坑）。
-  const ASSET_LIKE = /^\/assets\//i;
-  const FILE_LIKE = /\.(?:js|mjs|css|map|json|txt|png|jpe?g|gif|webp|svg|ico|woff2?|ttf)$/i;
-  router.get(/^(?!\/api\/).*/, (req, res) => {
-    if (ASSET_LIKE.test(req.path) || FILE_LIKE.test(req.path)) {
-      res.status(404).type('text/plain; charset=utf-8').send('asset not found');
-      return;
-    }
-    serveIndex(res);
+  router.use('/assets', (req, res) => {
+    res.status(404).type('text/plain; charset=utf-8').send('asset not found');
   });
-
-  router.use((req, res) => {
-    res.status(404).json({ error: { message: 'not found', code: 'ERR_NOT_FOUND' } });
-  });
-
-  // 启动时提示一次，方便排查"后台打不开"
-  const dir = distDir();
-  if (!fs.existsSync(path.join(dir, 'index.html'))) {
-    logger.warn('[admin] static build not found; /admin will show a build hint', { dir });
-  }
-
   return router;
 }
 
-module.exports = { createAdminStatic, placeholderPage };
+/**
+ * 公共画廊入口：`GET /` → index.html。
+ * 只处理根路径与少量静态文件；其余交给后面的路由。
+ */
+function createPublicSite() {
+  const router = express.Router();
+  router.get('/', (req, res) => serveIndex(res));
+  router.get('/favicon.svg', (req, res) => {
+    const file = path.join(distDir(), 'favicon.svg');
+    if (fs.existsSync(file)) return res.sendFile(file);
+    return res.status(404).end();
+  });
+  return router;
+}
+
+/**
+ * 后台 SPA：`/admin/*`（排除 `/admin/api/*`）→ index.html。
+ * 真正的鉴权在 `/admin/api` 层，静态页面本身公开（数据必须鉴权才能拿到）。
+ */
+function createAdminSpa() {
+  const router = express.Router();
+  router.get(/^(?!\/api\/).*/, (req, res) => {
+    if (ASSET_LIKE.test(req.path) || FILE_LIKE.test(req.path)) {
+      return res.status(404).type('text/plain; charset=utf-8').send('asset not found');
+    }
+    return serveIndex(res);
+  });
+  return router;
+}
+
+function logBuildHint() {
+  if (!fs.existsSync(indexFile())) {
+    logger.warn('[ui] static build not found; / and /admin will show a build hint', { dir: distDir() });
+  }
+}
+
+module.exports = {
+  createStaticAssets,
+  createPublicSite,
+  createAdminSpa,
+  serveIndex,
+  logBuildHint,
+  placeholderPage,
+};

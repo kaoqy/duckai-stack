@@ -27,9 +27,9 @@ export function Sidebar() {
 
       <nav className="min-h-0 flex-1 overflow-y-auto px-2.5 py-4 xl:px-3">
         {NAV_GROUPS.map((group, groupIndex) => (
-          <div key={group.id} className={cn(groupIndex > 0 && 'mt-5')}>
-            <div className="mb-1.5 hidden px-3 xl:block">
-              <span className="label-caps">{group.label}</span>
+          <div key={group.id} className={cn(groupIndex > 0 && 'mt-7')}>
+            <div className="mb-2 hidden px-3 xl:block">
+              <span className="text-[10px] font-medium uppercase tracking-[0.14em] text-faint/80">{group.label}</span>
             </div>
             <ul className="space-y-0.5">
               {group.items.map((item) => (
@@ -42,9 +42,7 @@ export function Sidebar() {
                       cn(
                         'group relative flex h-10 items-center rounded-[10px] text-[13px] transition-[background-color,color,box-shadow] duration-150 ease-out',
                         'justify-center xl:justify-start xl:gap-3 xl:px-3',
-                        isActive
-                          ? 'bg-accent-100 text-fg shadow-[inset_0_0_0_1px_rgba(34,211,165,0.22)] xl:bg-[linear-gradient(90deg,rgba(34,211,165,0.13),rgba(34,211,165,0.03))]'
-                          : 'text-muted hover:bg-white/[0.05] hover:text-fg',
+                        isActive ? 'text-fg' : 'text-muted hover:text-fg',
                       )
                     }
                   >
@@ -52,16 +50,13 @@ export function Sidebar() {
                       <>
                         <span
                           className={cn(
-                            'absolute left-0 top-1/2 hidden h-5 w-[2px] -translate-y-1/2 rounded-full accent-rule transition-opacity duration-150 xl:block',
+                            'absolute left-0 top-1/2 h-4 w-[2px] -translate-y-1/2 rounded-full bg-accent transition-opacity duration-150',
                             isActive ? 'opacity-100' : 'opacity-0',
                           )}
                           aria-hidden
                         />
                         <item.icon
-                          className={cn(
-                            'h-[17px] w-[17px] shrink-0 transition-colors',
-                            isActive ? 'text-accent' : 'text-current',
-                          )}
+                          className={cn('h-[17px] w-[17px] shrink-0', isActive ? 'text-accent' : 'text-current')}
                           strokeWidth={isActive ? 2.1 : 1.9}
                           aria-hidden
                         />

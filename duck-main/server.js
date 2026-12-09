@@ -28,7 +28,8 @@ const { Scheduler } = require('./src/queue/scheduler');
 const { CircuitBreaker } = require('./src/upstream/breaker');
 const { createV1Router, createPublicFilesRouter } = require('./src/routes/v1');
 const { createSystemRouters } = require('./src/routes/system');
-const { createAdminStatic } = require('./src/routes/admin-static');
+const { createStaticAssets, createPublicSite, createAdminSpa, logBuildHint } = require('./src/routes/admin-static');
+const { createPublicGalleryRouter } = require('./src/routes/public-gallery');
 const { MODELS, FREE_MODELS } = require('./src');
 
 /** 退出窗口一律从配置读（后台可调），env 只是默认值来源。 */
@@ -269,6 +270,9 @@ async function start() {
   app.use(system.publicRouter);
   app.use(createPublicFilesRouter({ config }));
 
+  // 2) 免登录公共画廊 API（站点根路径 / 的数据来源）
+  app.use('/public', createPublicGalleryRouter({ config, repo, logger }));
+
   // 2) 后台 API（cookie 会话；/admin/api/bootstrap|setup|login 内部放行）
   const adminApi = require('./src/routes/admin-api').createAdminApiRouter({
     repo,
@@ -291,8 +295,11 @@ async function start() {
   });
   app.use('/admin/api', adminApi);
 
-  // 3) 后台静态页面（HTML 公开，数据必须走上面那层鉴权）
-  app.use('/admin', createAdminStatic());
+  // 3) 前端静态资源与两个入口（同一份构建产物）
+  logBuildHint();
+  app.use(createStaticAssets()); // /assets/*
+  app.use(createPublicSite()); // GET /  → 公共画廊
+  app.use('/admin', createAdminSpa()); // /admin/* → 后台（数据仍需 cookie）
 
   // 4) API Key 鉴权（保持旧实现位置：之后的所有端点都要 key）
   app.use(requireApiKey);

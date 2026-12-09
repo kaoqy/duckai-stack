@@ -97,6 +97,50 @@ function findModel(model) {
   return MODELS.find((item) => item.id === model) || null;
 }
 
+/**
+ * 模型别名归一化。
+ * 用户/旧客户端可能传 `image-2`、`image`、`gpt-image`、`dall-e-3` 这类名字，
+ * 统一映射到本服务声明的规范 id，避免库里/界面上出现"image-2"这种半截名字。
+ */
+const MODEL_ALIASES = {
+  'image-2': 'gpt-image-2',
+  image2: 'gpt-image-2',
+  'gpt-image': 'gpt-image-2',
+  'gpt-image-1': 'gpt-image-2',
+  'gpt-image-latest': 'gpt-image-2',
+  'dall-e-3': 'gpt-image-2',
+  'dalle-3': 'gpt-image-2',
+  'gpt-4o-image': 'gpt-image-2',
+  'gpt-4-image': 'gpt-image-2',
+};
+
+const IMAGE_FALLBACK_MODEL = 'gpt-image-2';
+
+function normalizeModelId(model) {
+  const raw = typeof model === 'string' ? model.trim() : '';
+  if (!raw) return '';
+  const lower = raw.toLowerCase();
+  if (MODEL_ALIASES[lower]) return MODEL_ALIASES[lower];
+  const found = MODELS.find((item) => item.id.toLowerCase() === lower);
+  if (found) return found.id;
+  return raw;
+}
+
+/** 图片接口用：未知/别名解析成规范图片模型，回落到默认图片模型。 */
+function resolveImageModel(model) {
+  const normalized = normalizeModelId(model);
+  const found = MODELS.find((item) => item.id === normalized);
+  if (found && found.kind === 'image') return found.id;
+  return IMAGE_FALLBACK_MODEL;
+}
+
+/** 人类可读名字（后台/画廊展示用）。 */
+function displayNameFor(model) {
+  const id = normalizeModelId(model);
+  const found = MODELS.find((item) => item.id === id);
+  return found ? found.name : id;
+}
+
 /** 是否图片专用模型（决定走 image lane 而不是 chat lane）。 */
 function isImageModel(model) {
   const id = typeof model === 'string' ? model.trim() : '';
@@ -105,4 +149,17 @@ function isImageModel(model) {
   return !!(found && found.kind === 'image');
 }
 
-module.exports = { MODELS, FREE_MODELS, IMAGE_MODELS, DEFAULT_MODEL, resolveModel, findModel, isImageModel };
+module.exports = {
+  MODELS,
+  FREE_MODELS,
+  IMAGE_MODELS,
+  DEFAULT_MODEL,
+  IMAGE_FALLBACK_MODEL,
+  MODEL_ALIASES,
+  resolveModel,
+  findModel,
+  isImageModel,
+  normalizeModelId,
+  resolveImageModel,
+  displayNameFor,
+};

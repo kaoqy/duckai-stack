@@ -48,7 +48,7 @@ export default function OnboardingPage() {
             <Button
               size="sm"
               variant="primary"
-              onClick={() => navigate('/')}
+              onClick={() => navigate('/admin')}
               iconRight={<ArrowRight className="h-3.5 w-3.5" />}
             >
               进入控制台
@@ -81,7 +81,7 @@ export default function OnboardingPage() {
             title="暂无引导步骤"
             description="服务端没有返回引导清单；你可以直接进入控制台开始使用。"
             action={
-              <Button size="sm" variant="primary" onClick={() => navigate('/')}>
+              <Button size="sm" variant="primary" onClick={() => navigate('/admin')}>
                 进入控制台
               </Button>
             }

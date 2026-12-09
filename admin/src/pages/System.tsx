@@ -377,7 +377,7 @@ export default function SystemPage() {
               <p className="mt-2 text-[11px] leading-4 text-faint">
                 图片模型可用三种接口调用：generations / edits / chat.completions
               </p>
-              <Button size="sm" variant="secondary" className="mt-3 w-full" onClick={() => navigate('/gallery')}>
+              <Button size="sm" variant="secondary" className="mt-3 w-full" onClick={() => navigate('/admin/gallery')}>
                 去画廊
               </Button>
             </Card>
@@ -449,7 +449,7 @@ export default function SystemPage() {
                 size="sm"
                 variant="secondary"
                 className="mt-3 w-full"
-                onClick={() => navigate('/keys')}
+                onClick={() => navigate('/admin/keys')}
               >
                 管理密钥
               </Button>

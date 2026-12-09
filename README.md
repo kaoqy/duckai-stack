@@ -34,7 +34,8 @@ OpenAI 兼容的 **duck.ai 网关**：把一个单进程、单密钥、无排队
 
 ## 1. 快速开始
 
-> 当前版本 **v0.1.0**。图片模型 `gpt-image-2` 支持三种调用方式，图片 URL 可免鉴权，
+> 当前版本 **v0.1.0**。站点根路径 `/` 是**免登录公共画廊**（展示留存期内的图片），
+> 管理后台在 `/admin`。图片模型 `gpt-image-2` 支持三种调用方式，图片 URL 可免鉴权，
 > 本地留存天数可在后台配置，SOCKS 出口默认「自适应多节点」选路。详见
 > [§4.3](#43-图片模型-gpt-image-2与三种调用方式) 与 [§7](#7-socks5-分流)。
 
@@ -245,6 +246,10 @@ curl -s localhost:8899/v1/chat/completions -H "Authorization: Bearer $KEY" \
   -d '{"model":"gpt-image-2","messages":[{"role":"user","content":"画一只柴犬"}]}'
 ```
 
+**模型名归一化**：客户端传 `image-2` / `image` / `gpt-image` / `dall-e-3` 等别名时，
+服务端统一解析成 `gpt-image-2` 并**以规范名落库**；历史数据由迁移 `002_model_alias.sql` 改写，
+读取时也会再归一化一次，所以后台/画廊/接口里不会再出现 "image-2" 这种半截名字。
+
 **图片 URL 与本地留存**（配置中心可改，即时生效）：
 
 - `image.publicUrls`（默认开）：`GET /files/<文件名>` **不需要 API Key**，带
@@ -313,6 +318,23 @@ curl -s localhost:8899/v1/chat/completions -H "Authorization: Bearer $KEY" \
 - 页面标题统一 `.h-display`（22px / 420 字重 / -0.02em），说明文字限宽 74ch；
 - 顶栏 64px、面包屑胶囊化、搜索框实体化；登录/初始化页加底部反光与更大标题；
 - 入场动画只动 transform（不动 opacity），浏览器后台停帧也不会出现"内容隐形占位"。
+
+## 4.5 公共画廊（免登录首页）
+
+访问站点根路径 `/` 直接看到画廊，**不需要登录**：
+
+- 展示窗口 = 后台配置的 `image.retentionDays`（默认 7 天）；超过留存期的图片会被清理任务删除，
+  公共页不会出现"列表里有、点开 404"；
+- 每页数量 `gallery.pageSize`（默认 24），点「继续加载」按 offset 追加；
+- 是否开放 `gallery.public`（默认开）、是否显示提示词 `gallery.showPrompt`（默认开）；
+- 图片地址走 `/files/<file>`，需要 `image.publicUrls` 为 true 才能在公共页直接显示，
+  否则显示"图片需鉴权访问"；
+- 数据接口：`GET /public/gallery?window=auto|24h|7d|30d|all&model=&limit=&offset=`
+  与 `GET /public/site`（站点信息），带按 IP 的限流（180 次/分钟）。
+
+页面结构（frontend-design 手册「编辑排版」思路）：品牌行 + 一句窗口信息、
+一句主标题与说明、一排时间/模型筛选、图片瀑布流（图下是时间·模型·尺寸与提示词）、
+底部一行 meta 与「管理后台 →」。右上角「进入后台」直达 `/admin`；后台顶栏也有「画廊」回到公共页。
 
 ## 5. 管理后台
 

@@ -54,7 +54,7 @@ export function Shell() {
         <Topbar onOpenSearch={() => setPaletteOpen(true)} />
         <main
           id="main"
-          className="relative z-10 mx-auto w-full max-w-[1560px] px-4 pb-[calc(env(safe-area-inset-bottom)+88px)] pt-6 md:px-7 md:pb-12 md:pt-7 xl:px-10"
+          className="relative z-10 mx-auto w-full max-w-[1240px] px-4 pb-[calc(env(safe-area-inset-bottom)+88px)] pt-7 md:px-8 md:pb-14 md:pt-9 xl:px-12"
         >
           <Suspense fallback={<PageSkeleton />}>
             <Outlet />

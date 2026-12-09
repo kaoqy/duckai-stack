@@ -83,12 +83,17 @@ test('迁移：8 张业务表齐备，重复执行幂等', () => {
   }
 
   const first = db.get('SELECT COUNT(*) AS n FROM schema_migrations');
-  assert.equal(Number(first.n), 1);
+  const migrationCount = Number(first.n);
+  assert.ok(migrationCount >= 1, `至少应有一条迁移记录，实际 ${migrationCount}`);
 
   const again = db.migrate();
-  assert.deepEqual(again.applied, []);
-  assert.deepEqual(again.skipped, ['001_init']);
-  assert.equal(Number(db.get('SELECT COUNT(*) AS n FROM schema_migrations').n), 1);
+  assert.deepEqual(again.applied, [], '重复执行不应再应用迁移');
+  assert.ok(again.skipped.includes('001_init'), '已应用的迁移应被跳过');
+  assert.equal(
+    Number(db.get('SELECT COUNT(*) AS n FROM schema_migrations').n),
+    migrationCount,
+    '重复执行不应新增迁移记录（幂等）',
+  );
 
   // request_log 的观测维度必须在（契约 §3）
   const columns = db.all('PRAGMA table_info(request_log)').map((row) => row.name);
@@ -133,7 +138,11 @@ test('迁移：同一文件重复 openDatabase 幂等（不重复建表/不丢�
   openDatabase({ file: dbFile, flushMs: 200, flushRows: 50 });
 
   assert.equal(db.all('SELECT COUNT(*) AS n FROM api_key')[0].n, before);
-  assert.equal(db.all('SELECT COUNT(*) AS n FROM schema_migrations')[0].n, 1);
+  // 重复打开不应重复应用迁移：记录数保持"当前迁移文件数"而不是翻倍
+  const applied = db.all('SELECT COUNT(*) AS n FROM schema_migrations')[0].n;
+  assert.ok(applied >= 1);
+  const distinctVersions = db.all('SELECT COUNT(DISTINCT version) AS n FROM schema_migrations')[0].n;
+  assert.equal(applied, distinctVersions, '同一 version 不应出现两条记录');
 });
 
 /* --------------------------------- 批处理写 -------------------------------- */

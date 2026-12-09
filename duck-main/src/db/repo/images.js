@@ -1,5 +1,7 @@
 'use strict';
 
+const { normalizeModelId } = require('../../models');
+
 /**
  * image_asset 仓储（提示词 §4.4）。
  *
@@ -24,7 +26,7 @@ function toPublic(row) {
     id: row.id,
     file: row.file,
     prompt: row.prompt,
-    model: row.model,
+    model: row.model ? normalizeModelId(row.model) : null,
     width: row.width,
     height: row.height,
     key_id: row.key_id,

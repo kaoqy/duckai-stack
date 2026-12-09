@@ -8,16 +8,16 @@ module.exports = {
     extend: {
       colors: {
         // --- 设计系统：4 层背景，每层只靠 1–3% 微明度递进（禁 #000、禁黑框）---
-        bg: '#0B0F14',          // L0 页面底
-        surface: '#0E1319',     // L1 卡片
-        'surface-2': '#111820',  // L2 浮起
-        'surface-3': '#141C24',  // L3 抽屉/弹层
+        bg: '#0A0C0F',          // L0 页面底
+        surface: '#0F1318',     // L1 面板
+        'surface-2': '#131820',  // L2 浮起
+        'surface-3': '#171E27',  // L3 抽屉/弹层
         overlay: '#101820',
-        line: 'rgba(255,255,255,0.07)',
-        'line-strong': 'rgba(255,255,255,0.12)',
-        fg: '#E8EEF4',
-        muted: '#9AA7B4',
-        faint: '#6E7B89',
+        line: 'rgba(255,255,255,0.08)',
+        'line-strong': 'rgba(255,255,255,0.15)',
+        fg: '#E9EEF3',
+        muted: '#98A3AF',
+        faint: '#6B7683',
         accent: {
           DEFAULT: '#22D3A5',
           50: 'rgba(34,211,165,0.06)',

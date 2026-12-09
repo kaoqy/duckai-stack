@@ -300,7 +300,10 @@ function createV1Router(deps) {
       const includeUsage = !!(body.stream_options && body.stream_options.include_usage);
 
       // 图片专用模型（如 gpt-image-2）走 chat 接口：把最后一条 user 消息当 prompt 出图。
-      if (require('../models').isImageModel(model)) {
+      if (
+        require('../models').isImageModel(model) ||
+        require('../models').isImageModel(require('../models').normalizeModelId(model))
+      ) {
         const lastUser = [...sourceMessages].reverse().find((message) => String(message.role || '') === 'user');
         const imagePrompt = lastUser ? openai.openAIContent(lastUser.content).text.trim() : '';
         const imageRefs = [];
@@ -780,7 +783,7 @@ function createV1Router(deps) {
     }
     const saved = await persistImages(images, 'gen', includeBase64, {
       prompt,
-      model,
+      model: require('../models').normalizeModelId(model),
       keyId,
       proxyId: proxyId(),
       durationMs: upstreamMs,
@@ -817,7 +820,8 @@ function createV1Router(deps) {
       if (!prompt) throw httpError(400, 'ERR_BAD_REQUEST', 'prompt is required');
       const references = openai.imageInputs(req);
       openai.assertReferenceLimit(references);
-      const model = openai.openAIModel(body.model);
+      // 图片接口：别名（image-2 / gpt-image / dall-e-3 …）统一解析成规范 id gpt-image-2
+      const model = require('../models').resolveImageModel(body.model);
       const responseFormat = body.response_format === 'b64_json' ? 'b64_json' : 'url';
       const ratio =
         openai.normalizeAspectRatio(body.aspect_ratio || body.aspectRatio || body.ratio) ||
@@ -916,7 +920,7 @@ function createV1Router(deps) {
 
       const prompt = typeof body.prompt === 'string' ? body.prompt.trim() : '';
       if (!prompt) throw httpError(400, 'ERR_BAD_REQUEST', 'prompt is required');
-      const model = openai.openAIModel(body.model);
+      const model = require('../models').resolveImageModel(body.model);
       const responseFormat = body.response_format === 'b64_json' ? 'b64_json' : 'url';
       const ratio =
         openai.normalizeAspectRatio(body.aspect_ratio || body.aspectRatio || body.ratio) ||

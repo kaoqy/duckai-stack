@@ -1,5 +1,7 @@
 'use strict';
 
+const { normalizeModelId } = require('../../models');
+
 /**
  * request_log 仓储：只做埋点写入（批处理）和后台列表查询。
  * 统计聚合在 stats.js。
@@ -129,7 +131,7 @@ function toPublic(row) {
     key_id: row.key_id,
     key_name: row.key_name,
     proxy_id: row.proxy_id,
-    model: row.model,
+    model: row.model ? normalizeModelId(row.model) : null,
     error_code: row.error_code,
     err_msg: row.err_msg,
     tokens_est: row.tokens_est,

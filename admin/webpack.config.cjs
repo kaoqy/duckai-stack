@@ -7,7 +7,7 @@ const MiniCssExtractPlugin = require('mini-css-extract-plugin');
 
 /**
  * 本机 Vite/esbuild 不可用（原生二进制缺失），因此用 webpack 5 + Babel 构建。
- * 产物: admin/dist/index.html + admin/dist/assets/*，publicPath=/admin/assets/。
+ * 产物: admin/dist/index.html + admin/dist/assets/*，publicPath=/assets/（/ 与 /admin 共用同一份资源）。
  */
 module.exports = (env, argv = {}) => {
   const isProd = argv.mode !== 'development';
@@ -19,7 +19,7 @@ module.exports = (env, argv = {}) => {
       path: path.resolve(__dirname, 'dist'),
       filename: 'assets/[name].[contenthash:8].js',
       chunkFilename: 'assets/[name].[contenthash:8].js',
-      publicPath: '/admin/',
+      publicPath: '/',
       clean: true,
       pathinfo: false,
     },

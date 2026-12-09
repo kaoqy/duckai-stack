@@ -26,7 +26,7 @@ export function MobileTabBar() {
       /* 忽略：本地状态照样清空 */
     }
     markAuthed(false);
-    navigate('/login', { replace: true });
+    navigate('/admin/login', { replace: true });
   };
 
   return (

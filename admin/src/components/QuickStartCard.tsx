@@ -151,7 +151,7 @@ export function QuickStartCard({
           ) : null}
           <div className="mt-3 flex items-center justify-between gap-2">
             <Link
-              to="/onboarding"
+              to="/admin/onboarding"
               className="inline-flex items-center gap-1 text-[12px] text-muted transition-colors hover:text-fg"
             >
               <Sparkles className="h-3.5 w-3.5" aria-hidden />

@@ -103,11 +103,11 @@ export default function SetupPage() {
   const finish = async () => {
     if (signedIn) {
       markAuthed(true);
-      navigate('/onboarding', { replace: true });
+      navigate('/admin/onboarding', { replace: true });
       return;
     }
     await refresh();
-    navigate('/login', { replace: true });
+    navigate('/admin/login', { replace: true });
   };
 
   return (

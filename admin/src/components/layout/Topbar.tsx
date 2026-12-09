@@ -29,7 +29,7 @@ export function Topbar({ onOpenSearch }: { onOpenSearch: () => void }) {
       return;
     }
     markAuthed(false);
-    navigate('/login', { replace: true });
+    navigate('/admin/login', { replace: true });
   };
 
   return (
@@ -62,6 +62,13 @@ export function Topbar({ onOpenSearch }: { onOpenSearch: () => void }) {
         >
           <Search className="h-4 w-4" aria-hidden />
         </button>
+
+        <a
+          href="/"
+          className="hidden h-9 items-center rounded-[10px] px-2.5 text-[12.5px] text-muted transition-colors hover:bg-white/[0.05] hover:text-fg sm:flex"
+        >
+          画廊
+        </a>
 
         <DropdownMenu>
           <MenuTrigger>

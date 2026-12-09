@@ -1,14 +1,13 @@
-import { useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   Activity,
   AlertTriangle,
   ArrowUpRight,
   Clock,
-  Gauge,
   MessageSquare,
   Image as ImageIcon,
   RefreshCw,
-  ShieldCheck,
+  ScrollText,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import {
@@ -69,7 +68,6 @@ function MetricCard({
   label,
   value,
   hint,
-  icon: Icon,
   spark,
   sparkTone,
   children,
@@ -77,28 +75,20 @@ function MetricCard({
   label: string;
   value: string;
   hint: ReactNode;
-  icon: ComponentType<{ className?: string; strokeWidth?: number }>;
   spark?: number[];
   sparkTone?: 'accent' | 'danger';
   children?: ReactNode;
 }) {
   return (
-    <Card className="card-lift group relative overflow-hidden p-5">
-      {/* 顶部一条极细的强调线：比满屏光晕克制，也不产生色块 */}
-      <span className="absolute inset-x-0 top-0 h-px accent-rule opacity-45" aria-hidden />
-      <div className="relative flex items-start justify-between gap-3">
+    <div className="stat-cell">
+      <div className="flex items-start justify-between gap-3">
         <p className="label-caps">{label}</p>
-        <span className="flex h-7 w-7 items-center justify-center rounded-lg border border-white/[0.08] bg-white/[0.045] text-faint transition-colors group-hover:text-accent">
-          <Icon className="h-[15px] w-[15px]" strokeWidth={1.8} />
-        </span>
-      </div>
-      <p className="num-hero relative mt-3 text-fg">{value}</p>
-      <div className="relative mt-2 flex items-end justify-between gap-3">
-        <p className="min-w-0 text-[11.5px] leading-5 text-faint">{hint}</p>
         {spark ? <MiniBars values={spark} tone={sparkTone} /> : null}
       </div>
+      <p className="num-hero mt-2.5 text-fg">{value}</p>
+      <p className="mt-1.5 min-w-0 text-[11.5px] leading-5 text-faint">{hint}</p>
       {children}
-    </Card>
+    </div>
   );
 }
 
@@ -475,7 +465,7 @@ function RequestsTable({ items, loading, onSelect }: { items: RequestRow[]; load
   if (items.length === 0) {
     return (
       <EmptyState
-        icon={Activity}
+        icon={ScrollText}
         title="暂无请求"
         description="该时间窗口还没有请求记录，发起一次调用后即可看到。"
       />
@@ -697,17 +687,6 @@ export default function DashboardPage() {
         {stats.refreshing ? <span className="text-accent">更新中…</span> : null}
       </div>
 
-      {onboarding.data && !onboarding.data.done && !onboardingHidden ? (
-        <QuickStartCard
-          state={onboarding.data}
-          onDismiss={() => {
-            setOnboardingDismissed(true);
-            setOnboardingHidden(true);
-            toast.info('已隐藏快速开始', '可在「配置中心」页脚重新显示');
-          }}
-        />
-      ) : null}
-
       {stats.status === 'error' ? (
         <Card>
           <ErrorState
@@ -718,13 +697,13 @@ export default function DashboardPage() {
         </Card>
       ) : stats.status === 'loading' || !s || !metrics ? (
         <>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="mb-7 grid grid-cols-2 divide-y divide-line border-y border-line xl:grid-cols-4 xl:divide-y-0 xl:divide-x">
             {Array.from({ length: 4 }).map((_, i) => (
-              <Card key={i} className="p-5">
+              <div key={i} className="stat-cell">
                 <Skeleton className="h-3 w-16" />
                 <Skeleton className="mt-4 h-7 w-24" />
                 <Skeleton className="mt-3 h-3 w-20" />
-              </Card>
+              </div>
             ))}
           </div>
           <div className="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-3">
@@ -749,7 +728,7 @@ export default function DashboardPage() {
         </>
       ) : (
         <>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="mb-7 grid grid-cols-2 divide-y divide-line border-y border-line xl:grid-cols-4 xl:divide-y-0 xl:divide-x">
             <MetricCard
               label="请求总数"
               value={formatNumber(s.requests)}
@@ -758,14 +737,12 @@ export default function DashboardPage() {
                   对话 {formatCompact(s.chatCount)} · 图片 {formatCompact(s.imageCount)}
                 </>
               }
-              icon={ArrowUpRight}
               spark={metrics.requests}
             />
             <MetricCard
               label="成功率"
               value={formatPercent(s.successRate)}
               hint={<>失败 {formatNumber(metrics.failures)} 次</>}
-              icon={ShieldCheck}
               spark={metrics.errors}
               sparkTone="danger"
             />
@@ -773,7 +750,6 @@ export default function DashboardPage() {
               label="P95 延迟"
               value={formatMs(s.p95Ms)}
               hint={<>P50 {formatMs(s.p50Ms)}</>}
-              icon={Clock}
               spark={metrics.latency}
             />
             <MetricCard
@@ -784,7 +760,6 @@ export default function DashboardPage() {
                   排队 {formatNumber(s.queueDepth)} / {formatNumber(s.queueMax)}
                 </>
               }
-              icon={Gauge}
             >
               <div className="mt-2.5 flex gap-1.5">
                 <span className="inline-flex flex-1 items-center justify-center gap-1 rounded-md border border-line bg-white/[0.02] px-1.5 py-1 text-[10.5px] text-muted">
@@ -798,6 +773,17 @@ export default function DashboardPage() {
               </div>
             </MetricCard>
           </div>
+
+      {onboarding.data && !onboarding.data.done && !onboardingHidden ? (
+        <QuickStartCard
+          state={onboarding.data}
+          onDismiss={() => {
+            setOnboardingDismissed(true);
+            setOnboardingHidden(true);
+            toast.info('已隐藏快速开始', '可在「配置中心」页脚重新显示');
+          }}
+        />
+      ) : null}
 
           <div className="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-3">
             <QueueWaterLevel stats={s} />
@@ -825,7 +811,7 @@ export default function DashboardPage() {
             </p>
           </div>
           <Link
-            to="/logs"
+            to="/admin/logs"
             className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[12px] text-muted transition-colors hover:bg-white/[0.05] hover:text-fg"
           >
             查看日志

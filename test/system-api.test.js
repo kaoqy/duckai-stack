@@ -42,6 +42,7 @@ function makeApp() {
   const { createSystemRouters } = require('../duck-main/src/routes/system');
   const { createAdminApiRouter } = require('../duck-main/src/routes/admin-api');
   const { createApiKeyAuth } = require('../duck-main/src/auth');
+  const { createPublicGalleryRouter } = require('../duck-main/src/routes/public-gallery');
 
   const scheduler = new Scheduler({ config });
   const breaker = new CircuitBreaker({ config, name: 'test' });
@@ -79,6 +80,7 @@ function makeApp() {
       version: '9.9.9-test',
     }),
   );
+  app.use('/public', createPublicGalleryRouter({ config, repo, logger: null }));
   app.use(createApiKeyAuth({ repo, config, logger: null, legacyKey: LEGACY_KEY }));
   app.use(system.protectedRouter);
   // 仅用于验证"cookie 与 API Key 两套凭证隔离"的最小 /v1 桩
@@ -301,4 +303,53 @@ test('后台模型清单：包含 gpt-image-2 与三接口元数据', async (t) 
   assert.equal(chat.kind, 'chat');
   const anon = await fetch(`${base}/admin/api/models`);
   assert.equal(anon.status, 401, '未登录不能读后台模型清单');
+});
+
+test('公共画廊：免登录可读、窗口受留存限制、不泄露 key', async (t) => {
+  const { app, tmp, repo } = makeApp();
+  const server = await listen(app);
+  const base = server.url;
+  t.after(async () => {
+    await server.close();
+    fs.rmSync(tmp, { recursive: true, force: true });
+  });
+  const cookie = await setupAndLogin(base);
+
+  // 造两张图：一张正常模型，一张别名（应归一成 gpt-image-2）
+  repo.images.insert({
+    file: 'gen-1-aaaaaaaa.png',
+    prompt: '测试提示词',
+    model: 'image-2',
+    width: 1024,
+    height: 1024,
+    key_id: 1,
+    proxy_id: null,
+    created_at: Date.now() - 1000,
+    bytes: 100,
+    mime: 'image/png',
+  });
+
+  const anon = await json(`${base}/public/gallery`);
+  assert.equal(anon.status, 200);
+  assert.ok(Array.isArray(anon.body.items));
+  const item = anon.body.items.find((row) => row.file === 'gen-1-aaaaaaaa.png');
+  assert.ok(item, '公共画廊应能看到图片');
+  assert.equal(item.model, 'gpt-image-2', '别名 image-2 应归一成 gpt-image-2');
+  assert.equal(item.url, '/files/gen-1-aaaaaaaa.png');
+  assert.ok(!('key_id' in item), '公共接口不能暴露 key_id');
+  assert.ok(anon.body.window.days >= 0);
+
+  // 关闭公共画廊 → 404
+  const config = require('../duck-main/src/config');
+  config.set('gallery.public', false, { silent: true });
+  config.loadDbOverrides([]);
+  const closed = await json(`${base}/public/gallery`);
+  assert.equal(closed.status, 404);
+  assert.equal(closed.body.error.code, 'ERR_GALLERY_CLOSED');
+  config.set('gallery.public', true, { silent: true });
+  config.loadDbOverrides([]);
+
+  // 后台上仍可管理
+  const admin = await json(`${base}/admin/api/images?limit=5`, { headers: { cookie } });
+  assert.equal(admin.status, 200);
 });
