@@ -61,11 +61,16 @@ function createPublicGalleryRouter({ config, repo, logger }) {
     } else {
       ms = retentionMs;
     }
+    const labelFor = { '24h': '最近 24 小时', '7d': '最近 7 天', '30d': '最近 30 天' };
+    const label =
+      raw === 'all'
+        ? '全部'
+        : labelFor[raw] || (retentionDays > 0 ? `最近 ${retentionDays} 天` : '全部');
     return {
       days: retentionDays,
       from: ms > 0 ? Date.now() - ms : null,
       to: null,
-      label: retentionDays > 0 ? `最近 ${retentionDays} 天` : '全部',
+      label,
       key: raw,
     };
   }
